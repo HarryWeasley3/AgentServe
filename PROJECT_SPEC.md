@@ -27,6 +27,12 @@
 - 工期：以约两周内形成可展示版本为目标，按短周期迭代；实际工期和性能收益不作预先承诺。
 - 项目交付以实习面试为目的，必须能区分开源已有能力、个人改造、AI 辅助工作和实际测量结果。
 
+### 1.2 开发与实验环境（2026-12-13 核实）
+
+Windows 工位负责唯一源码开发、Git 版本管理、CPU 测试和实验分析；已发布的代码通过 GitHub 公开仓库保存，Ubuntu 实验机只拉取并执行指定提交。实验机为 Ubuntu 22.04.4，内核 6.8.0-59-generic，配 4 张 RTX 4090 24GB，驱动 550.144.03，`nvidia-smi` 报告 CUDA 12.4；系统在 `/usr/local/cuda-12.4` 与 `/usr/local/cuda-12.6` 提供 CUDA 工具链，个人目录有 uv 0.9.30 和 Python 3.10.12，普通用户无 sudo 权限。V0.1 在个人目录 `~/projects/AgentServe` 内用独立 Python 3.12 虚拟环境运行，不修改系统 Python、CUDA 与驱动。
+
+实验机无法解析 `huggingface.co`，但可以访问 PyPI、GitHub、hf-mirror.com 与 ModelScope，因此模型权重通过镜像下载到个人缓存目录，并固定 Qwen/Qwen3-0.6B 修订 `c1899de289a04d12100db370d81485cdf75e47ca` 与权重 SHA256。GPU 使用前必须取得用户明确的单卡授权，实验命令显式设置 `CUDA_VISIBLE_DEVICES` 为获授权显卡的 UUID，结束后确认显存释放。驱动 CUDA 版本低于上游 Dockerfile 使用的 12.8，推理栈版本组合需在本机实测确认，最终依赖清单随实验结果一并记录。
+
 ## 2. 技术路线与范围
 
 | 组成 | 初始选择 | 职责 |

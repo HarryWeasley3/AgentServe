@@ -27,6 +27,25 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(v01.kv_bytes(config), 112 * 1024)
         self.assertEqual(v01.kv_bytes(config) * v01.PAGES, 224 * 1024**2)
 
+    def test_command_config(self):
+        args = v01.command("/model")
+        flags = {flag: args[i + 1] for i, flag in enumerate(args) if flag.startswith("--") and i + 1 < len(args)}
+        self.assertEqual(flags["--attn"], "fi")
+        self.assertEqual(flags["--page-size"], "1")
+        self.assertEqual(flags["--num-pages"], str(v01.PAGES))
+        self.assertEqual(flags["--tp-size"], "1")
+        self.assertEqual(flags["--max-running-requests"], "1")
+
+    def test_gpu_uuid_format(self):
+        self.assertIsNotNone(v01.UUID_RE.fullmatch(
+            "GPU-12345678-1234-1234-1234-123456789abc"))
+        self.assertIsNone(v01.UUID_RE.fullmatch("0"))
+        self.assertIsNone(v01.UUID_RE.fullmatch("GPU-not-a-uuid"))
+
+    def test_pins_are_fixed(self):
+        self.assertIn("torch==2.9.0", v01.PINS)
+        self.assertIn("flashinfer-python==0.5.3", v01.PINS)
+
     @patch.object(v01, "request")
     def test_history_using_test_doubles(self, request):
         def reply(text):

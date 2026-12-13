@@ -46,6 +46,18 @@ python scripts/workflow.py --fetch "实际结果目录名"
 
 默认通过 HTTPS 匿名读取公开仓库。若改用私有仓库，在服务器个人目录创建仓库专用密钥，仅把公钥登记为 GitHub 的 [只读 Deploy Key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)，不要勾选写权限。为该密钥配置服务器端 SSH 别名 `github-agentserve`，指向 github.com，用户 git，限定 IdentitiesOnly，核对 [GitHub 主机指纹](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)。首次运行改用 `python scripts/workflow.py --deploy-key`。已经克隆的目录须先人工核对来源再调整 origin，脚本不会自动替换。
 
-### 后续 V0.1
+### V0.1 单卡推理部署
 
-本轮验收不启动 GPU。`scripts/v01.py` 是原个人 3060 的部署入口，包含权重下载和真实推理，禁止在共享服务器执行。CUDA 依赖来自上游的 pyproject.toml，与根目录 CPU 锁文件隔离，现阶段没有已验证的 GPU 锁。后续单独适配已分配 GPU 的 UUID、设备校验和显存采样，使用独立的 Linux Python 3.12 环境。获得单卡许可并检查资源后，才可单独安排真实推理、记录依赖和清理服务。
+固定版本 Mini-SGLang 与 Qwen/Qwen3-0.6B 已在共享服务器完成适配。`scripts/v01.py` 现在要求显式传入获授权的 GPU UUID，默认只监听 `127.0.0.1`，并在正常结束或异常退出时清理自己创建的服务进程组，随后核对显存是否回落。阶段分为 `env`（创建 `.venv-v01` 并安装固定依赖）、`prepare`（CUDA/FlashInfer 算子自检、下载并校验权重）、`run`（启动单卡服务并执行 3 组两轮请求）和 `all`。
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+export AGENTSERVE_CUDA_HOME=/usr/local/cuda-12.4
+cd ~/projects/AgentServe
+python3 scripts/v01.py all --gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx \
+    --out results/v01-server-$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+`env` 阶段只在个人目录安装依赖，`prepare` 和 `run` 自动切换到 `.venv-v01` 的 Python 3.12。模型通过 `HF_ENDPOINT=https://hf-mirror.com` 下载到个人缓存，权重 SHA256 与固定修订不一致时立即停止。运行前必须确认该 GPU 已获单卡授权，并先用 `nvidia-smi`/`gpustat` 查看占用；`run` 阶段要求至少 8 GiB 空闲显存。结果目录包含 `env.json`、`prepare.json`、`dependencies.txt`、`gpu.csv`、`responses.jsonl`、`server.log` 和 `cleanup.json`，回传本地后核对提交号与文件哈希，原始日志和权重不提交仓库。
+
+个人 RTX 3060 使用同一入口，但需传入本机对应 GPU 的 UUID，并在独立的 Windows/WSL 环境中运行。V0.1 验收通过前不进入 V0.2，也不做性能优化。
