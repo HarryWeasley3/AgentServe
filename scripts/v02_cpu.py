@@ -282,6 +282,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     sizes = [int(item) for item in args.sizes.split(",") if item.strip()]
+    # RadixPrefixCache 在构造时读取全局 Context 的 page_size，CPU 侧需要先显式设置。
+    set_global_ctx(Context(page_size=1))
     results = [run_size(size, args.ops, args.seed) for size in sizes]
     meta = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
