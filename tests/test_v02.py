@@ -7,6 +7,7 @@ GPU 环境，由服务器上的冒烟结果验证，不在这里伪造。
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import json
 import math
@@ -643,8 +644,8 @@ class WorkflowCpuTests(unittest.TestCase):
         lines = [f"{workflow.v01.file_sha256(path)}  {path.name}"
                  for path in sorted(out.iterdir())]
         # 远端清单用 `sha256sum` 生成时会把刚创建的空 SHA256SUMS 自己也算进去，
-        # 校验端需要容忍这一行。
-        lines.append(f"{workflow.v01.file_sha256(out / 'SHA256SUMS')}  SHA256SUMS")
+        # 校验端需要容忍这一行；这里按“空文件”的 SHA256 复现该行为。
+        lines.append(f"{hashlib.sha256(b'').hexdigest()}  SHA256SUMS")
         (out / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def test_verify_cpu_accepts_complete_manifest(self):
