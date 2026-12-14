@@ -1,0 +1,878 @@
+{
+  "measured_at_utc": "2026-12-14T09:42:38Z",
+  "commit": "b8fec768192f1c17dd6a73bed24d8b98a9d41b7f",
+  "gpu_uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+  "gpu": {
+    "uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+    "name": "NVIDIA GeForce RTX 4090",
+    "total_mib": 24564,
+    "used_mib": 15,
+    "free_mib": 24197,
+    "driver": "550.144.03",
+    "utilization_pct": 0
+  },
+  "host": "ubuntu-ESC4000-E10",
+  "profiles": {
+    "reuse-naive": {
+      "config": {
+        "cache_type": "naive",
+        "num_pages": 16384,
+        "max_seq_len_override": 2560,
+        "max_prefill_length": 2048,
+        "max_running_requests": 8,
+        "env": {},
+        "scenarios": [
+          "S3-reuse"
+        ]
+      },
+      "server": {
+        "started_utc": "2026-12-14T09:41:00Z",
+        "command": [
+          "/home/lx/projects/AgentServe/.venv-v01/bin/python",
+          "-m",
+          "v02_server",
+          "--model",
+          "/home/lx/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
+          "--dtype",
+          "bfloat16",
+          "--tp-size",
+          "1",
+          "--attn",
+          "fi",
+          "--page-size",
+          "1",
+          "--num-pages",
+          "16384",
+          "--max-seq-len-override",
+          "2560",
+          "--max-prefill-length",
+          "2048",
+          "--max-running-requests",
+          "8",
+          "--cuda-graph-max-bs",
+          "0",
+          "--cache-type",
+          "naive",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "1919"
+        ],
+        "bench_ok": true,
+        "ready_s": 22.591,
+        "cleanup": {
+          "before_used_mib": 15,
+          "after_used_mib": 15,
+          "apps_after": [],
+          "new_pids": [],
+          "process_group_stopped": true,
+          "released": true
+        },
+        "finished_utc": "2026-12-14T09:41:48Z"
+      },
+      "gpu": {
+        "samples": 179,
+        "memory_total_mib": 24564.0,
+        "memory_used_mib": {
+          "count": 179,
+          "mean": 2150.804,
+          "p50": 3628.0,
+          "p90": 3680.0,
+          "p95": 3680.0,
+          "p99": 3680.0,
+          "max": 3680.0,
+          "min": 15.0
+        },
+        "utilization_pct": {
+          "count": 179,
+          "mean": 8.592,
+          "p50": 0.0,
+          "p90": 31.0,
+          "p95": 32.0,
+          "p99": 33.0,
+          "max": 36.0,
+          "min": 0.0
+        }
+      },
+      "boot": {
+        "e": "boot",
+        "t": 8645801.628489885,
+        "num_pages": 16384,
+        "page_size": 1,
+        "max_seq_len": 2560,
+        "max_running_req": 8,
+        "max_extend_tokens": 2048,
+        "cache_type": "naive",
+        "dtype": "torch.bfloat16",
+        "model_path": "/home/lx/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
+        "page_table_shape": [
+          9,
+          2560
+        ],
+        "kv_bytes_per_token": 114688,
+        "kv_pool_mib": 1792.0,
+        "memory_pool_allocated_mib": 3085.4,
+        "gpu_uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+        "torch": "2.9.0+cu128"
+      },
+      "engine": {
+        "wall_s": 21.948,
+        "window_s": 13.811,
+        "prefill_batches": 26,
+        "prefill_batch_sizes": {
+          "count": 26,
+          "mean": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1,
+          "min": 1
+        },
+        "decode_batches": 1526,
+        "decode_batch_sizes": {
+          "count": 1526,
+          "mean": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1,
+          "min": 1
+        },
+        "decode_gap_ms": {
+          "count": 1525,
+          "mean": 8.393,
+          "p50": 7.116,
+          "p90": 7.922,
+          "p95": 9.111,
+          "p99": 62.373,
+          "max": 188.587,
+          "min": 6.079
+        },
+        "decode_steps_measured": 1525,
+        "decode_steps_with_prefill": 25,
+        "prefill_share_of_decode_gaps": 0.0164,
+        "forward_ms": {
+          "prefill": {
+            "count": 26,
+            "mean": 53.807,
+            "p50": 17.705,
+            "p90": 26.065,
+            "p95": 28.064,
+            "p99": 705.329,
+            "max": 930.979,
+            "min": 14.793
+          },
+          "decode": {
+            "count": 1526,
+            "mean": 6.615,
+            "p50": 6.462,
+            "p90": 6.95,
+            "p95": 7.389,
+            "p99": 9.301,
+            "max": 67.113,
+            "min": 5.494
+          }
+        },
+        "sync_ms": {
+          "prefill": {
+            "count": 26,
+            "mean": 0.893,
+            "p50": 0.717,
+            "p90": 1.281,
+            "p95": 1.568,
+            "p99": 2.109,
+            "max": 2.259,
+            "min": 0.443
+          },
+          "decode": {
+            "count": 1526,
+            "mean": 0.151,
+            "p50": 0.129,
+            "p90": 0.203,
+            "p95": 0.264,
+            "p99": 0.495,
+            "max": 1.024,
+            "min": 0.084
+          }
+        },
+        "evictions": 0,
+        "evict_ms": {
+          "count": 0
+        },
+        "idle_s": 9.078,
+        "idle_window_s": 0.947,
+        "idle_ratio": 0.0686,
+        "idle_events": 26,
+        "schedule_overhead_ms": {
+          "count": 1578,
+          "mean": 0.511,
+          "p50": 0.363,
+          "p90": 0.518,
+          "p95": 0.814,
+          "p99": 3.771,
+          "max": 67.389,
+          "min": 0.001
+        }
+      }
+    },
+    "reuse-radix": {
+      "config": {
+        "cache_type": "radix",
+        "num_pages": 16384,
+        "max_seq_len_override": 2560,
+        "max_prefill_length": 2048,
+        "max_running_requests": 8,
+        "env": {},
+        "scenarios": [
+          "S3-reuse"
+        ]
+      },
+      "server": {
+        "started_utc": "2026-12-14T09:41:48Z",
+        "command": [
+          "/home/lx/projects/AgentServe/.venv-v01/bin/python",
+          "-m",
+          "v02_server",
+          "--model",
+          "/home/lx/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
+          "--dtype",
+          "bfloat16",
+          "--tp-size",
+          "1",
+          "--attn",
+          "fi",
+          "--page-size",
+          "1",
+          "--num-pages",
+          "16384",
+          "--max-seq-len-override",
+          "2560",
+          "--max-prefill-length",
+          "2048",
+          "--max-running-requests",
+          "8",
+          "--cuda-graph-max-bs",
+          "0",
+          "--cache-type",
+          "radix",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "1919"
+        ],
+        "bench_ok": true,
+        "ready_s": 20.05,
+        "cleanup": {
+          "before_used_mib": 15,
+          "after_used_mib": 15,
+          "apps_after": [],
+          "new_pids": [],
+          "process_group_stopped": true,
+          "released": true
+        },
+        "finished_utc": "2026-12-14T09:42:38Z"
+      },
+      "gpu": {
+        "samples": 183,
+        "memory_total_mib": 24564.0,
+        "memory_used_mib": {
+          "count": 183,
+          "mean": 2340.699,
+          "p50": 3628.0,
+          "p90": 3680.0,
+          "p95": 3680.0,
+          "p99": 3680.0,
+          "max": 3680.0,
+          "min": 15.0
+        },
+        "utilization_pct": {
+          "count": 183,
+          "mean": 8.044,
+          "p50": 0.0,
+          "p90": 25.8,
+          "p95": 30.0,
+          "p99": 34.18,
+          "max": 36.0,
+          "min": 0.0
+        }
+      },
+      "boot": {
+        "e": "boot",
+        "t": 8645847.825930748,
+        "num_pages": 16384,
+        "page_size": 1,
+        "max_seq_len": 2560,
+        "max_running_req": 8,
+        "max_extend_tokens": 2048,
+        "cache_type": "radix",
+        "dtype": "torch.bfloat16",
+        "model_path": "/home/lx/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
+        "page_table_shape": [
+          9,
+          2560
+        ],
+        "kv_bytes_per_token": 114688,
+        "kv_pool_mib": 1792.0,
+        "memory_pool_allocated_mib": 3085.4,
+        "gpu_uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+        "torch": "2.9.0+cu128"
+      },
+      "engine": {
+        "wall_s": 25.504,
+        "window_s": 18.066,
+        "prefill_batches": 26,
+        "prefill_batch_sizes": {
+          "count": 26,
+          "mean": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1,
+          "min": 1
+        },
+        "decode_batches": 1526,
+        "decode_batch_sizes": {
+          "count": 1526,
+          "mean": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1,
+          "min": 1
+        },
+        "decode_gap_ms": {
+          "count": 1525,
+          "mean": 11.302,
+          "p50": 8.5,
+          "p90": 16.677,
+          "p95": 20.486,
+          "p99": 73.03,
+          "max": 228.508,
+          "min": 5.966
+        },
+        "decode_steps_measured": 1525,
+        "decode_steps_with_prefill": 25,
+        "prefill_share_of_decode_gaps": 0.0164,
+        "forward_ms": {
+          "prefill": {
+            "count": 26,
+            "mean": 48.223,
+            "p50": 18.906,
+            "p90": 25.423,
+            "p95": 29.894,
+            "p99": 586.861,
+            "max": 772.089,
+            "min": 13.359
+          },
+          "decode": {
+            "count": 1526,
+            "mean": 7.943,
+            "p50": 6.947,
+            "p90": 11.036,
+            "p95": 13.549,
+            "p99": 17.958,
+            "max": 66.746,
+            "min": 5.421
+          }
+        },
+        "sync_ms": {
+          "prefill": {
+            "count": 26,
+            "mean": 1.323,
+            "p50": 1.209,
+            "p90": 2.071,
+            "p95": 2.406,
+            "p99": 2.568,
+            "max": 2.621,
+            "min": 0.584
+          },
+          "decode": {
+            "count": 1526,
+            "mean": 0.581,
+            "p50": 0.371,
+            "p90": 1.32,
+            "p95": 1.605,
+            "p99": 2.187,
+            "max": 25.091,
+            "min": 0.088
+          }
+        },
+        "evictions": 0,
+        "evict_ms": {
+          "count": 0
+        },
+        "idle_s": 8.559,
+        "idle_window_s": 1.125,
+        "idle_ratio": 0.0622,
+        "idle_events": 26,
+        "schedule_overhead_ms": {
+          "count": 1578,
+          "mean": 1.153,
+          "p50": 0.758,
+          "p90": 2.258,
+          "p95": 2.953,
+          "p99": 6.593,
+          "max": 46.096,
+          "min": 0.001
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "reuse-naive": {
+      "S3-reuse": {
+        "client": {
+          "requests": 26,
+          "usable": 24,
+          "errors": 0,
+          "error_samples": [],
+          "ttft_ms": {
+            "count": 24,
+            "mean": 58.92,
+            "p50": 58.611,
+            "p90": 68.325,
+            "p95": 69.945,
+            "p99": 75.147,
+            "max": 76.645,
+            "min": 47.706
+          },
+          "tpot_ms": {
+            "count": 24,
+            "mean": 7.202,
+            "p50": 7.117,
+            "p90": 7.613,
+            "p95": 7.703,
+            "p99": 7.765,
+            "max": 7.78,
+            "min": 6.495
+          },
+          "e2e_ms": {
+            "count": 24,
+            "mean": 506.452,
+            "p50": 502.998,
+            "p90": 536.262,
+            "p95": 536.793,
+            "p99": 537.394,
+            "max": 537.562,
+            "min": 459.669
+          },
+          "steps_delta": {
+            "count": 24,
+            "mean": -1.0,
+            "p50": -1.0,
+            "p90": -1.0,
+            "p95": -1.0,
+            "p99": -1.0,
+            "max": -1,
+            "min": -1
+          },
+          "streams": {},
+          "input_tokens": 24768,
+          "output_tokens": 1512,
+          "wall_s": 13.955,
+          "input_token_rate": 1774.8,
+          "output_token_rate": 108.3,
+          "request_rate": 1.72
+        },
+        "engine": {
+          "requests": 26,
+          "matched_to_engine": 26,
+          "queue_ms": {
+            "count": 26,
+            "mean": 6.732,
+            "p50": 4.279,
+            "p90": 5.883,
+            "p95": 7.146,
+            "p99": 52.546,
+            "max": 67.542,
+            "min": 2.547
+          },
+          "prefill_to_first_token_ms": {
+            "count": 26,
+            "mean": 67.647,
+            "p50": 28.578,
+            "p90": 40.216,
+            "p95": 42.526,
+            "p99": 766.083,
+            "max": 1007.129,
+            "min": 24.17
+          },
+          "server_tpot_ms": {
+            "count": 26,
+            "mean": 7.168,
+            "p50": 7.067,
+            "p90": 7.629,
+            "p95": 7.699,
+            "p99": 7.791,
+            "max": 7.817,
+            "min": 6.448
+          },
+          "decode_steps": {
+            "count": 26,
+            "mean": 58.692,
+            "p50": 63.0,
+            "p90": 63.0,
+            "p95": 63.0,
+            "p99": 63.0,
+            "max": 63,
+            "min": 7
+          },
+          "engine_tokens": 1552,
+          "token_step_delta": {
+            "count": 26,
+            "mean": 1.0,
+            "p50": 1.0,
+            "p90": 1.0,
+            "p95": 1.0,
+            "p99": 1.0,
+            "max": 1,
+            "min": 1
+          },
+          "matched_tokens": 0,
+          "input_tokens": 25296,
+          "cache_hit_ratio": 0.0,
+          "token_count_mismatch": [
+            {
+              "key": "ae8e4c5bd8ae246e",
+              "client": 7,
+              "engine": 8
+            },
+            {
+              "key": "9a926797ea407b0f",
+              "client": 7,
+              "engine": 8
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "49c79dbc1fc8c150",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "ff9c30e7e1057f9e",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "83f298640ad72dbb",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "5dfbd36e977df9ab",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "15059565a895d798",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "49c79dbc1fc8c150",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "ff9c30e7e1057f9e",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "83f298640ad72dbb",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "5dfbd36e977df9ab",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "15059565a895d798",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            }
+          ],
+          "token_count_mismatch_count": 26
+        },
+        "bench": {
+          "scenario": "S3-reuse",
+          "started_utc": "2026-12-14T09:41:31Z",
+          "wall_s": 13.955,
+          "requests": 26,
+          "errors": 0
+        }
+      }
+    },
+    "reuse-radix": {
+      "S3-reuse": {
+        "client": {
+          "requests": 26,
+          "usable": 24,
+          "errors": 0,
+          "error_samples": [],
+          "ttft_ms": {
+            "count": 24,
+            "mean": 66.917,
+            "p50": 67.0,
+            "p90": 81.247,
+            "p95": 86.966,
+            "p99": 91.787,
+            "max": 92.983,
+            "min": 49.739
+          },
+          "tpot_ms": {
+            "count": 24,
+            "mean": 9.956,
+            "p50": 8.911,
+            "p90": 13.671,
+            "p95": 15.93,
+            "p99": 19.735,
+            "max": 20.766,
+            "min": 6.485
+          },
+          "e2e_ms": {
+            "count": 24,
+            "mean": 685.084,
+            "p50": 628.17,
+            "p90": 924.831,
+            "p95": 1075.547,
+            "p99": 1300.773,
+            "max": 1361.224,
+            "min": 453.433
+          },
+          "steps_delta": {
+            "count": 24,
+            "mean": -1.0,
+            "p50": -1.0,
+            "p90": -1.0,
+            "p95": -1.0,
+            "p99": -1.0,
+            "max": -1,
+            "min": -1
+          },
+          "streams": {},
+          "input_tokens": 24768,
+          "output_tokens": 1512,
+          "wall_s": 18.213,
+          "input_token_rate": 1359.9,
+          "output_token_rate": 83.0,
+          "request_rate": 1.318
+        },
+        "engine": {
+          "requests": 26,
+          "matched_to_engine": 26,
+          "queue_ms": {
+            "count": 26,
+            "mean": 7.797,
+            "p50": 6.26,
+            "p90": 10.245,
+            "p95": 11.211,
+            "p99": 37.526,
+            "max": 46.227,
+            "min": 2.383
+          },
+          "prefill_to_first_token_ms": {
+            "count": 26,
+            "mean": 63.907,
+            "p50": 31.374,
+            "p90": 41.307,
+            "p95": 44.318,
+            "p99": 645.809,
+            "max": 846.032,
+            "min": 24.596
+          },
+          "server_tpot_ms": {
+            "count": 26,
+            "mean": 9.985,
+            "p50": 8.847,
+            "p90": 13.822,
+            "p95": 15.543,
+            "p99": 19.368,
+            "max": 20.458,
+            "min": 6.416
+          },
+          "decode_steps": {
+            "count": 26,
+            "mean": 58.692,
+            "p50": 63.0,
+            "p90": 63.0,
+            "p95": 63.0,
+            "p99": 63.0,
+            "max": 63,
+            "min": 7
+          },
+          "engine_tokens": 1552,
+          "token_step_delta": {
+            "count": 26,
+            "mean": 1.0,
+            "p50": 1.0,
+            "p90": 1.0,
+            "p95": 1.0,
+            "p99": 1.0,
+            "max": 1,
+            "min": 1
+          },
+          "matched_tokens": 16523,
+          "input_tokens": 25296,
+          "cache_hit_ratio": 0.6532,
+          "token_count_mismatch": [
+            {
+              "key": "ae8e4c5bd8ae246e",
+              "client": 7,
+              "engine": 8
+            },
+            {
+              "key": "9a926797ea407b0f",
+              "client": 7,
+              "engine": 8
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "49c79dbc1fc8c150",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "ff9c30e7e1057f9e",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "83f298640ad72dbb",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "5dfbd36e977df9ab",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "15059565a895d798",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "49c79dbc1fc8c150",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "ff9c30e7e1057f9e",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "83f298640ad72dbb",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "5dfbd36e977df9ab",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "15059565a895d798",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "client": 63,
+              "engine": 64
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "client": 63,
+              "engine": 64
+            }
+          ],
+          "token_count_mismatch_count": 26
+        },
+        "bench": {
+          "scenario": "S3-reuse",
+          "started_utc": "2026-12-14T09:42:16Z",
+          "wall_s": 18.213,
+          "requests": 26,
+          "errors": 0
+        }
+      }
+    }
+  },
+  "comparisons": {}
+}

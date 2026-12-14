@@ -107,13 +107,15 @@ overlap 下第 N 步采样出 EOS 之后，第 N+1 步已经在 EOS 结果被处
 
 第三，原本列在 P1 正确性前置里的 **前缀 dedup 释放活页（#168/#142/#154）** 本轮没有被覆盖：`pressure` 档的 S3 虽然是共享前缀，但请求是顺序执行的，不存在"一个请求在 decode、另一请求插入相同前缀"的并发窗口，所以这一条仍是未验证的正确性风险，下一轮要用专门的并发共享前缀用例去触发，而不是靠性能基线碰运气。
 
-第四，**#173 的"EOS 之后多跑一步"在 overlap 档位上被确认，并且给出了精确形态**：radix、naive、pressure 三个开启 overlap 的档位共 105 个正式请求，引擎侧 token 事件全部比客户端多 1 个；每个非预热请求都有两个 finished 事件（多生成 1 个 token、发送两次 finished 回复，前端收到第一次即中断）。关闭 overlap 的 `radix-ns` 档位没有这个现象。这和本文档 3.8 节引用的上游讨论一致，也解释了为什么"按标称 max_tokens 数输出 token"会差 1。它是上游收尾竞态，不是本项目改动引入的；在后续任何以 token 数为分母的指标里都要显式处理。
+第四，**#173 的"EOS 之后多跑一步"在 overlap 档位上被确认，并且给出了精确形态**：radix、naive、pressure 三个开启 overlap 的档位，正式请求的 `steps_delta`（客户端内容 chunk 数减 `max_tokens`）恒为 -1，`ntokens` 比标称 `max_tokens` 少 1 而 `sse_events` 多 1；探针日志里每个非预热请求都有两个 `finished=1` 的 token 事件（末尾两个不同 token id）。关闭 overlap 的 `radix-ns` 档位没有这个现象，93 个正式请求的 `steps_delta` 全部为 0。这和本文档 3.8 节引用的上游讨论一致，也解释了为什么"按标称 max_tokens 数输出 token"会差 1。机制上，`minisgl/server/api_server.py:160-188` 的 `stream_chat_completions` 在 `if ack.finished: break` 之后才单独补发只有 `finish_reason: "stop"` 的收尾 chunk，客户端跳过这条收尾 chunk 时，把挂在同一条 ack 上的最后一个真实 token 也一起丢掉了。它是上游收尾竞态，不是本项目改动引入的；在后续任何以 token 数为分母的指标里都要显式处理。
 
 第五，**淘汰成本在极端压力下才有存在感**：`pressure` 档用 2048 页（页大小 1 token，总容量 2048 token）制造了约四倍超载，命中率 0.3%、发生 23 次淘汰、淘汰本身 p50 约 1.5 ms，但 TTFT 被推到 233 ms，主要来自被淘汰页的重算 prefill，而不是淘汰函数本身。要判断"淘汰是否值得优化"，需要把页池调到接近工作集大小再测频率，本轮数据不足以支持任何"radix 淘汰是瓶颈"的结论。
 
 第六，本项目自建客户端直接读原始 SSE、不走 OpenAI SDK，因此 #183/#204 指出的内置 benchmark 计时口径偏差不影响本项目的数字；但上游内置 benchmark 本身仍未修复，引用它的社区数据时要标注。
 
 综合起来，实测后的优先级是：先做 **每步 CPU 开销**（#143，先用 CUDA Graph 对照分层，再决定实现）作为下一轮主假设；并行完成 **dedup 活页、abort 立即释放、EOS 多 token 三处正确性回归**；然后是 **缓存压力（接近工作集的页池）** 与 **更重负载下的 decode 饥饿/队头阻塞**；page_size>1、缓存完整性校验、缓存感知调度仍留在更后。上述判断的依据是可复核的实验数据，不是本报告的理论推测；如果下一轮实测推翻了其中任何一条，应以新数据为准并回写本节。
+
+第七，**跨档位输出文本的哈希差已被判定为数值路径差异，而不是缓存语义错误**，这是对第三节"正确性前置"清单的一次重要收敛。`radix` 与 `naive` 的逐请求全文哈希一致率只有 0.25 至 0.75，但同一档位跨运行也只有 0.89 至 0.91；`radix` 与关闭 overlap 的 `radix-ns` 在 S2-c1、S2-c2 上 token 序列 16/16 完全相同，说明差异来自"是否走带缓存前缀的 prefill"而不是调度模式。`S3-reuse` 受控实验给出决定性对照：`reuse-naive` 同一 prompt 三次输出完全相同，`reuse-radix` 的第 2、3 次彼此逐位相同而第 1 次不同，两次独立运行复现同一结果；机制是首次请求 `extend=1029 / cached=3`、后续 `extend=1 / cached=1031`，在 `attention/fi.py` 里落到不同的 FlashInfer prefill 分支。因此 #168/#142/#154 这类"缓存内容被写坏"的风险**不能**用跨档位哈希差来举证，本轮也没有观察到这类证据；它们仍需专门的并发共享前缀用例去触发，这条没有变化。同一实验还记录了一个负收益现象：串行 `S3-reuse` 下 `reuse-radix` 比 `reuse-naive` 慢；这与 `pressure` 档的表现一起说明命中率本身不是收益指标。
 
 ## 附录：复现要点与证据入口
 
@@ -126,5 +128,6 @@ overlap 下第 N 步采样出 EOS 之后，第 N+1 步已经在 EOS 结果被处
 | 强制淘汰以测开销 | `--num-pages` 压低容量（`server/args.py`） |
 | 缓存管理器 CPU 单测 | `tests/core/test_cache_allocate.py`（纯 CPU 构造 `CacheManager`） |
 | 调度顺序观察 | `scheduler.py:219-225`、`prefill.py:126-151`、`decode.py:32-35` 三处打点 |
+| prefill 内核分支切换 | `attention/fi.py:203-208`（整段 / extend / decode 三分支）与 `attention/fi.py:113-160` 的 `plan(...)` 参数 |
 | 指标口径参考 | `benchmark/client.py:320-404`（注意 3.2 节指出的偏差） |
 | 上游全部 issue/PR | `https://github.com/sgl-project/mini-sglang/issues`、`https://github.com/sgl-project/mini-sglang/pulls`（访问日期 2026-12-14） |

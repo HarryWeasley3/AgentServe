@@ -6,11 +6,11 @@
 
 本阶段要回答的问题不是"哪个优化有效"，而是"原版引擎在固定负载下表现如何、瓶颈在哪个环节"。因此假设的写法是：如果调度器在持续到达的负载下优先切走 prefill、把 decode 请求推到队尾，那么在并发多轮与开放式到达场景里，客户端观察到的 TPOT 尾延迟会显著高于单请求场景，同时调度器探针会记录到 decode 步之间存在大量被 prefill 批填充的间隔。可以证伪的情形包括：decode 步间隔与单请求 TPOT 几乎一致（说明 GPU 计算才是主因）、或 prefill 批之间几乎没有 decode 步（说明负载没有制造出竞争）、或所有场景的 idle 占比都很高（说明瓶颈在等待而不是计算）。
 
-对照设计上，四个档位分别回答不同问题：`radix`（前缀缓存 + overlap 调度）与 `naive`（无前缀复用）的差值量化前缀共享的收益；`radix-ns`（radix + `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`）用于把 overlap 调度的影响单独拆出来；`pressure`（小页池）用于观察缓存淘汰与重算。四个档位之间只改变一个变量，负载、模型、GPU 和测量口径完全一致。
+对照设计上，每个档位只改变一个变量并回答一个问题：`radix`（前缀缓存 + overlap 调度）与 `naive`（无前缀复用）的差值量化前缀共享的收益；`radix-ns`（radix + `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`）把 overlap 调度的影响单独拆出来；`pressure`（页池 16384 → 2048）观察缓存淘汰与重算；后加的 `reuse-radix` 与 `reuse-naive` 只跑 S3-reuse 一个场景、页池保持 16384，用来判定"命中缓存后生成的结果是否仍然可复现"。前四个档位的负载、模型、GPU 与测量口径完全一致，两个复用档位之间也只差 `cache_type`。
 
 ## 2. 环境与固定条件
 
-实验在共享 Ubuntu 实验机上执行，使用用户授权的单张 RTX 4090（UUID `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），所有命令显式设置 `CUDA_VISIBLE_DEVICES`。GPU 型号、显存、驱动和 CUDA 版本由 `scripts/v02.py` 在启动前写入 `run.json` 与 `prepare.json`，包括整卡已用、空闲、计算进程列表和启动前后对比；每次档位启动前都要求目标卡没有 compute 应用且空闲显存大于 8 GiB，不满足就等待重试，最终不满足则整个档位失败而不是绕过检查。
+实验在共享 Ubuntu 实验机上执行，全部运行都只使用用户临时授权的单张 RTX 4090，所有命令显式设置 `CUDA_VISIBLE_DEVICES`。首次基线 `e8219d74` 使用 GPU2（UUID `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`）；此后 GPU2 被其他用户的常驻进程占用（稳定约 1.4 至 1.5 GB 显存），经用户同意改用空闲的 GPU3（UUID `GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`），两次重复基线 `dd151df8`、`06c0cef8` 与两次复用档实验 `b5a442e0`、`e8c9dfbc` 都在 GPU3 上完成。两张卡是同机同型号同驱动（RTX 4090 24 GB、550.144.03），但分属不同物理卡，因此跨运行比较只看比值与量级，不把绝对值差异归因于卡间差异。GPU 型号、显存、驱动和 CUDA 版本由 `scripts/v02.py` 在启动前写入 `run.json` 与 `prepare.json`，包括整卡已用、空闲、计算进程列表和启动前后对比；每次档位启动前都要求目标卡没有 compute 应用且空闲显存大于 8 GiB，不满足就等待重试，最终不满足则整个档位失败而不是绕过检查。五次运行的启动前状态一致：整卡 15 MiB 已用、24197 MiB 空闲、利用率 0%、`apps_before` 为空。
 
 固定条件：模型 `Qwen/Qwen3-0.6B`（revision `c1899de289a04d12100db370d81485cdf75e47ca`，权重 SHA256 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`）；dtype bfloat16；tensor parallel 1；`--page-size 1`（与上游默认一致，便于探针拿到精确的 `cached_len`）；`--num-pages 16384`（`pressure` 档位为 2048）；`--max-running-requests 8`；`--max-seq-len-override 2560`；`--max-prefill-length 2048`；`--cuda-graph-max-bs 0`（避免 CUDA Graph 对步间计时的干扰，第一轮先用 eager 路径跑通，后续对照再开启）。服务只监听 `127.0.0.1:1919`。每个档位启动前用 `nvidia-smi -lms 250` 采样整卡显存与利用率，实验结束后核对显存回落。
 
@@ -20,11 +20,11 @@
 
 客户端直接读原始 SSE，统计 `ttft_ms`（发请求到第一个 token chunk）、`tpot_ms`（第一个 token 之后相邻 token chunk 的平均间隔）、`e2e_ms`（到流结束），每个请求都记录 `token_times` 数组，所有指标都按 p50/p95/p99 和样本量报告。引擎侧由插桩探针记录每个 token 的生成时刻、每个调度决策的批次组成（phase、每个请求的 `extend_len/cached_len/device_len`）、前缀匹配长度、缓存容量、淘汰、forward 与 `copy_done.synchronize()` 的耗时、以及调度器阻塞等待的时长。两侧通过请求 key（对 token ids 做 sha1）配对，同一请求内比较调度时刻与 token 时刻的差值，跨进程绝对时间不做直接相减。
 
-正确性检查包括：`/v1/models` 可用、每个请求返回非空文本、客户端收到的 token 步数与期望相差不超过 1（上游 overlap 收尾竞态，见 harness 文档第 4 节）、服务退出码为 0、清理后目标卡显存回到启动前水平且没有本项目残留进程。只有 `bench_ok` 为真且每个场景 `errors=0` 的档位才进入统计，否则该次运行作废重跑，不做选择性丢弃。
+正确性检查分三层。第一层是运行完整性：`/v1/models` 可用、每个请求返回非空文本、服务退出码为 0、清理后目标卡显存回到启动前水平且没有本项目残留进程。第二层是客户端计数一致性：客户端内容 chunk 数与标称 `max_tokens` 的差在 overlap 档位恒为 -1、在非 overlap 档位恒为 0，两者都已被源码机制解释（见 6.5 节），超出这个范围的才记 `error`。第三层是输出语义一致性：`scripts/v02_correctness.py` 按请求 key 对齐各档位的 `text_sha256`，统计跨档位文本一致率与档内重复一致性，判定口径与证据见 6.8 节——跨档位哈希不同不等于缓存错误，真正的判据是"同一条计算路径内是否确定、差异是否是语义等价的改写"。只有 `bench_ok` 为真且每个场景 `errors=0` 的档位才进入统计，否则该次运行作废重跑，不做选择性丢弃。
 
 ## 4. 负载设计
 
-S1-multiturn 用固定系统提示加 5 轮对话构造单会话负载，每轮把完整历史作为 prompt 再追加 160 token，输出 64 token；S2-cN 用 16 个请求、并发 N（N=1/2/4/8）的短会话，测量并发度对 TTFT 和 TPOT 的影响；S4-arrivals 用 open-loop 方式：每 250 毫秒到达一个 1024 token 的短请求（输出 16 token），同时 4 个上下文只有 64 token 的长输出请求在解码（每个 512 token），共 20 个到达，用来测量"prefill 周期性到达时 decode 是否被饿死"；`pressure` 档位另跑 S3-reuse：8 个共享长前缀的上下文各重复 3 次，在 2048 页的小池子里观察命中、淘汰与重算。所有 prompt 由固定种子生成确定性 token 序列，多轮历史用批量拼接构造，避免逐轮重复编码历史带来的客户端开销污染计时。
+S1-multiturn 用固定系统提示加 5 轮对话构造单会话负载，每轮把完整历史作为 prompt 再追加 160 token，输出 64 token；S2-cN 用 16 个请求、并发 N（N=1/2/4/8）的短会话，测量并发度对 TTFT 和 TPOT 的影响；S4-arrivals 用 open-loop 方式：每 250 毫秒到达一个 1024 token 的短请求（输出 16 token），同时 4 个上下文只有 64 token 的长输出请求在解码（每个 512 token），共 20 个到达，用来测量"prefill 周期性到达时 decode 是否被饿死"；S3-reuse 让 8 个 1024 token 的上下文各连续发 3 次、严格串行，用来观察同一 prompt 在"首次冷启动"与"后续整段命中"两种情形下的输出是否一致。`pressure` 档位在 2048 页的小池子里跑 S3-reuse 以制造频繁淘汰，两个复用档位则在 16384 页的池子里跑同一个场景以保留完整前缀。所有 prompt 由固定种子生成确定性 token 序列，多轮历史用批量拼接构造，避免逐轮重复编码历史带来的客户端开销污染计时。
 
 每个档位的完整场景序列及参数写在该档位的 `profile.json` 里，驱动脚本按同一顺序执行，任何场景失败只记录并继续，全部结束后统一汇总 `bench_ok`。
 
@@ -32,13 +32,22 @@ S1-multiturn 用固定系统提示加 5 轮对话构造单会话负载，每轮�
 
 远端结果目录为 `results/v02-server-<UTC 时间>-<后缀>/`，包含 `run.json`、`prepare.json`、每个档位的 `profile.json`、`gpu.csv`、`scheduler.jsonl`、各场景的 `client.jsonl` 与 `bench.json`、以及 `summary.json`/`summary.md`。回传后逐文件校验 SHA256（`scripts/workflow.py` 的 `verify_v02`），本地再核对提交号、远端退出码。
 
-复现命令（在 Windows 工位、已授权 GPU 的前提下）：
+复现命令（在 Windows 工位、已授权 GPU 的前提下）。把 `--v02-gpu` 换成当次获得授权的完整 UUID；本文五次运行用过两个：首轮是 GPU2 的 `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`，其余四次是 GPU3 的 `GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`。
 
 ```powershell
 $env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='http.sslBackend'; $env:GIT_CONFIG_VALUE_0='openssl'
 $env:UV_CACHE_DIR="$env:TEMP\agentserve-uv-cache"
-uv run python scripts/workflow.py --v02-gpu GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0 --v02-offline --v02-trace
+uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-offline --v02-trace
 ```
+
+`--v02-profiles` 默认是 `radix,naive,radix-ns,pressure`，即 6.2 至 6.6 节的主数据。只重跑重复基线或复用正确性对照时显式指定档位，可把单次运行压到几分钟：
+
+```powershell
+uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-offline --v02-profiles radix,naive
+uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-offline --v02-profiles reuse-radix,reuse-naive
+```
+
+离线分析（不需要 GPU）：`uv run python scripts/v02_correctness.py --run results/returned/v02-server-<...>` 生成逐请求的跨档位文本哈希对照与档内重复一致性，`scripts/v02_analyze.py` 由工作流自动调用，也可以在本地对已回传目录重新生成 `summary.json`/`summary.md`。
 
 ## 6. 结果
 
@@ -47,6 +56,19 @@ uv run python scripts/workflow.py --v02-gpu GPU-ff2cb6ea-59ac-f3f4-b959-4e25b481
 本次基线运行是 `v02-server-20261214T074723Z-e8219d74`（commit `ea4a62b6b05c7495fa933cf5559b0d7e678fa394`），2026-12-14T07:47:51Z 开始、07:59:57Z 结束，共 8 分 6 秒。实验机为 `ubuntu-ESC4000-E10`，驱动 550.144.03，Python 3.12.12，Torch 2.9.0+cu128，transformers 4.57.3；GPU 为单张 RTX 4090（`GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），启动前整卡 15 MiB 已用、24197 MiB 空闲、利用率 0%，`apps_before` 为空。四个档位各起一次服务，运行结束后每个档位的 `cleanup.released` 都为 true，档位之间没有残留进程。`run.json` 的 `status` 为 `done`、`failures` 为空，所有场景 `bench_ok` 为真且 `errors=0`，共 303 个正式请求（radix/naive/radix-ns 各 93 个，pressure 24 个）外加 24 个预热请求，没有失败请求，也没有为了凑结果丢弃样本。
 
 原始数据在本地 `results/returned/v02-server-20261214T074723Z-e8219d74/`（约 11.7 MB 的 JSONL 与日志），仓库内保留轻量快照 `results/v02-baseline-20261214T074723Z-e8219d74/`；快照里的 `hashes.txt` 是回传后对所有文件重新计算的 SHA256 清单，`run.json` 与 `prepare.json` 记录了提交、GPU、依赖与模型校验信息。同一次运行中 Trace 阶段也单独执行成功（`trace.exit` 为 0），它只做长度/到达时间/块级共享结构的重建与校验，没有把重建出的请求真正打到服务上，这属于后续工作。
+
+在首次四档位基线之后又完成了四次独立运行，用于满足"重复至少三次"的要求并回答正确性问题。五次运行的元数据如下，本地原始目录都在 `results/returned/`，仓库内轻量快照在 `results/v02-repeat-20261214/<后缀>/`（含 `run.json`、`summary.json`、`summary.md`、`correctness.json`、`correctness.md`、`hashes.txt`、`SHA256SUMS`、`commit.txt`、`exit.txt`、`prepare.json`）：
+
+| 结果目录 | 提交 | 启动（UTC） | 时长 | GPU | 档位 | 正式请求 | 用途 |
+| --- | --- | --- | ---: | --- | --- | ---: | --- |
+| `...T074723Z-e8219d74` | `ea4a62b` | 07:47:51 | 8 分 6 秒 | GPU2 | radix / naive / radix-ns / pressure | 341 | 首次四档位基线（第 6.2 至 6.6 节的主数据） |
+| `...T083046Z-566e8aaa` | `f5efbc3` | 08:30:46 | — | GPU2 | radix / naive | 0 | 目标卡被其他用户进程占用 1474 MiB，`preflight` 连续 6 次检查未通过，自动中止，未产生请求 |
+| `...T083806Z-dd151df8` | `f5efbc3` | 08:39:22 | 13 分 5 秒 | GPU3 | radix / naive | 210 | 第一次重复基线（含输出文本哈希） |
+| `...T085246Z-06c0cef8` | `f5efbc3` | 08:53:37 | 11 分 59 秒 | GPU3 | radix / naive | 210 | 第二次重复基线（含输出文本哈希） |
+| `...T092947Z-b5a442e0` | `b8fec76` | 09:30:41 | 7 分 10 秒 | GPU3 | reuse-radix / reuse-naive | 52 | S3-reuse 复用正确性（第一次） |
+| `...T094020Z-e8c9dfbc` | `b8fec76` | 09:40:53 | 1 分 45 秒 | GPU3 | reuse-radix / reuse-naive | 52 | S3-reuse 复用正确性（第二次） |
+
+三次基线运行（`e8219d74`、`dd151df8`、`06c0cef8`）的退出码均为 0，`run.json` 的 `status` 都是 `done`、`failures` 为空，`cleanup.released` 全部为真，没有失败请求。`ea4a62b` 与 `f5efbc3` 之间除文档外只有三处代码改动：`scripts/v02_bench.py` 增加了 `text_sha256` 字段、`scripts/v02_analyze.py` 改了一行措辞、`scripts/v02.py` 增加了 `reuse-radix`/`reuse-naive` 两个档位与 `REUSE_SCENARIOS`；引擎侧插桩、场景参数与计时路径完全一致，因此三次基线可以直接横向比较。两次复用档运行只用 `REUSE_SCENARIOS` 一个场景，其余配置与前三个档位相同。
 
 ### 6.2 客户端指标
 
@@ -105,7 +127,11 @@ overlap 调度起的作用可以由 `radix-ns` 对照解释：同样开启 radix
 
 ### 6.5 已知测量残差与口径边界
 
-overlap 收尾竞态导致的 ±1 token 已经在 6.2 的数据中得到确认：radix、naive、pressure 三个开启 overlap 的档位，105 个正式请求的 `steps_delta` 全部为 1；radix-ns 的 135 个正式请求全部为 0。探针日志里每个非预热请求都有两个 finished token 事件，说明上游多生成了 1 个 token 并发了两次 finished 回复，前端收到第一次就中断。因此客户端按标称 `max_tokens` 少收 1 个 token，TPOT 与 TTFT 不受影响；这一点已写入 `docs/design/v02-harness.md` 第 4 节。
+客户端计到的 token 数与标称 `max_tokens` 之间存在恒定为 1 的残差，方向是客户端少记 1 个，不是引擎少生成。这里要更正本文档早期版本的两处笔误：开启 overlap 的 radix、naive、pressure 三个档位，每个正式请求的 `steps_delta`（客户端内容 chunk 数减 `max_tokens`）恒为 **-1**（早期写成 +1）；关闭 overlap 的 radix-ns 档 93 个正式请求恒为 0（早期写成 135 个，那是包含 12 个预热请求的 arrive 计数，不是正式请求数）。因此在 `max_tokens=64` 的场景里 radix 与 naive 每请求 `ntokens=63`、`sse_events=64`、`finish_chunks=1`，而 radix-ns 为 `ntokens=64`、`sse_events=65`。三次基线运行的完整分布是：`e8219d74` 的 naive -1×93、radix -1×93、pressure -1×24、radix-ns 0×93；`dd151df8` 的 radix -1×93、naive 为 -1×92 加 0×1；`06c0cef8` 的 radix -1×93、naive 为 -1×89 加 0×4；两次复用档运行各 48 个正式请求全部为 -1。
+
+成因可以从源码读出来，不需要猜测：`minisgl/server/api_server.py:160-188` 的 `stream_chat_completions` 先 `async for ack in self.wait_for_ack(uid)` 逐条下发带 `content` 的 chunk，遇到 `if ack.finished: break` 才跳出循环，之后单独补发一条只有 `finish_reason: "stop"`、`delta` 为空的收尾 chunk。客户端按"收到 `finish_reason` 非空的那条就跳过"的口径统计，于是问题变成最后一个真实 token 挂在哪条 ack 上。探针日志显示 overlap 路径下每个非预热请求有两个 `finished=1` 的 token 事件（末尾两个不同的 token id，例如 `5257` 与 `5043` 相继出现），说明 `llm.py:74` 在 EOS 之后仍多走一步、最后一个真实 token 与 finished 标记被并进同一条 ack，客户端连同 finished 一起跳过，于是少记 1 个；非 overlap 路径的 ack 顺序不同，最后一个 token 单独成 chunk，`steps_delta` 才是 0。这条残差同时解释了 `sse_events` 恒比 `ntokens` 多 1（多出的就是收尾 chunk），以及为什么 `finish_chunks` 恒为 1。
+
+残差还有统计上可见的例外，共 5 例，都不改变上述结论：dd151df8 的 naive 档 S4-arrivals 有 1 个请求（序号 19）`steps_delta=0`（`ntokens=16`、`sse_events=17`），06c0cef8 的同一场景有 4 个（序号 2、11、15、18，同样是 16 与 17）。这 5 例都出现在 S4 的 16 token 短请求上，属于收尾 ack 与最后一个内容 chunk 恰好拆开的时序偶发，方向仍是客户端计数偏少，不是引擎行为异常。由于残差恒定且不影响 TTFT（首个内容 chunk 的时刻）与 TPOT（首末内容 chunk 的时间差除以步数减一），本轮的客户端指标可以直接使用；但在与其他实现或上游 `benchmark/client.py` 的结果对比时，必须先把 token 口径对齐，否则会凭空产生约 1.5% 的输出吞吐差。这一点已写入 `docs/design/v02-harness.md` 第 4 节。
 
 另外，引擎侧统计包含预热请求，其 p99/最大值混入了首次 kernel 编译的秒级尖峰；`decode_gap` 的 p99/最大值被场景之间的空闲污染（例如 radix 的最大间隔 7 秒出头）；每个场景的执行体是独立子进程、要加载约 8 秒的 tokenizer，因此 profile 级窗口包含这部分启动时间，idle 占比不等于"模型在空闲"；GPU 利用率由 `nvidia-smi` 每 250 ms 采样，10% 的均值只适合做量级判断，细粒度归因需要 ncu/nsys。所有阈值和窗口定义在 `scripts/v02_analyze.py` 顶部常量与 harness 文档里都有说明。
 
@@ -117,20 +143,93 @@ overlap 收尾竞态导致的 ±1 token 已经在 6.2 的数据中得到确认�
 
 第三位是**缓存压力下的淘汰与重算成本**：本轮 `pressure` 档已经暴露出淘汰频繁时 TTFT 被重算拖到 233 ms，但页池设置过于极端；CPU 微基准（[CPU 微基准](v02-cpu.md)）进一步给出了淘汰的规模趋势——真实 `RadixPrefixCache` 的单次淘汰 p50 在 1.6 万 token 规模约 0.04 ms，随树规模增长到 25.6 万 token 时升到 0.84 ms（5% 比例）和 2.23 ms（25% 比例），而本轮 radix 档真实发生的 81 次淘汰 p50 为 0.133 ms，两者同量级。下一轮应使用接近工作集的页池并重复测量，才能判断淘汰策略（全局堆 LRU、按叶子淘汰、每次 O(树大小) 的叶子收集）是否需要优化。
 
-第四位是**decode 饥饿与 prefill 队头阻塞**（上游 #195/#197 与 `prefill.py:126-151` 的严格 FIFO）：本轮负载密度没有复现饥饿，chunked prefill 也没有被触发（没有超过 2048 token 预算的 prompt），所以这两项应排在有更重、更长的负载之后再验证，而不是现在投入实现。
+第四位是**decode 饥饿与 prefill 队头阻塞**（上游 #195/#197 与 `prefill.py:126-151` 的严格 FIFO）：本轮负载密度没有复现饥饿，所以这一项应排在有更重、更长的负载之后再验证，而不是现在投入实现。这里要更正一个先前写错的判断：本轮其实**已经触发了 chunked prefill**，只是触发原因不是"单个 prompt 超过 2048 token 预算"，而是同一个 batch 内多个请求竞争同一个 token 预算。`PrefillAdder` 的 `token_budget` 在循环里被逐个请求扣减（`self.token_budget -= chunk_size`），一旦剩余额度小于某个请求的剩余长度，该请求就被切成 `ChunkedReq` 只调度前缀部分（`chunk_size = min(self.token_budget, remain_len)`，`is_chunked = chunk_size < remain_len`），剩余部分重新插回队首（`self.pending_list = chunked_list + self.pending_list[len(reqs):]`）。探针日志里能直接看到实例，例如首次基线 radix 档 uid 47 的 `input_len=1036` 先以 `[47, 1018, 5, 1023]` 调度、再以 `[47, 13, 1023, 1036]` 续完，同一步里还有 `[46, 1030, 6, 1036]`。五次运行中 S1-multiturn 场景每次都出现了分两段的情况（radix 5 至 6 次、naive 6 至 10 次、radix-ns 10 次），单段最大 extend 长度是 1964（naive）与 1034（radix），全部远低于 2048 的预算，说明分片完全来自同批竞争而非单请求超长。这意味着"prefill 队头阻塞"与"chunking 引入的额外调度步骤"在这一档位就已经是可观测现象，V0.3 若选调度方向应把它们一起纳入实验设计。
+
+### 6.7 三次重复运行与波动
+
+`PROJECT_SPEC.md` 第 5.4 节要求"能做多次重复时至少三次"并记录波动。`radix` 与 `naive` 两个基础档位在 GPU3 上各跑了两轮（`dd151df8`、`06c0cef8`），加上 GPU2 上的首轮 `e8219d74`，同一负载、同一模型、同一套计时口径共三份独立样本。下表给出引擎侧 profile 级指标的三次原始值、中位数与最大/最小倍数。
+
+| 档位 | 指标 | run1 | run2 | run3 | 中位数 | 最大/最小 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| radix | 窗口 s | 59.302 | 234.429 | 218.171 | 218.171 | 3.95× |
+| radix | idle 占比 | 0.5913 | 0.8894 | 0.8714 | 0.8714 | 1.50× |
+| radix | prefill 批 | 98 | 103 | 99 | 99 | 1.05× |
+| radix | decode 批 | 2830 | 2885 | 2834 | 2834 | 1.02× |
+| radix | decode gap p50 / p95 ms | 7.29 / 10.89 | 7.38 / 13.01 | 7.80 / 17.84 | 7.38 / 13.01 | 1.07× / 1.64× |
+| radix | decode forward p50 / p95 ms | 6.52 / 8.29 | 6.58 / 9.19 | 6.78 / 10.92 | 6.58 / 9.19 | 1.04× / 1.32× |
+| radix | 被 prefill 打断的 gap 占比 | 0.0237 | 0.0291 | 0.0247 | 0.0247 | 1.23× |
+| radix | 调度开销 p50 ms | 0.402 | 0.412 | 0.523 | 0.412 | 1.30× |
+| radix | 淘汰次数 | 81 | 84 | 82 | 82 | 1.04× |
+| radix | 显存 p50 MiB | 3680 | 3680 | 3680 | 3680 | 1.00× |
+| radix | 利用率均值 % | 9.99 | 2.89 | 2.96 | 2.96 | 3.45× |
+| naive | 窗口 s | 63.656 | 386.860 | 292.647 | 292.647 | 6.08× |
+| naive | idle 占比 | 0.6089 | 0.9216 | 0.8352 | 0.8352 | 1.51× |
+| naive | prefill 批 | 96 | 96 | 92 | 96 | 1.04× |
+| naive | decode 批 | 2854 | 2851 | 2800 | 2851 | 1.02× |
+| naive | decode gap p50 / p95 ms | 7.34 / 12.03 | 7.57 / 22.47 | 12.56 / 37.37 | 7.57 / 22.47 | 1.71× / 3.11× |
+| naive | decode forward p50 / p95 ms | 6.48 / 8.63 | 6.71 / 12.74 | 11.01 / 25.63 | 6.71 / 12.74 | 1.70× / 2.97× |
+| naive | 被 prefill 打断的 gap 占比 | 0.0235 | 0.0249 | 0.0236 | 0.0236 | 1.06× |
+| naive | 调度开销 p50 ms | 0.468 | 0.414 | 0.665 | 0.468 | 1.61× |
+| naive | 淘汰次数 | 0 | 0 | 0 | 0 | — |
+| naive | 显存 p50 MiB | 3760 | 3760 | 3760 | 3760 | 1.00× |
+| naive | 利用率均值 % | 8.62 | 1.85 | 2.74 | 2.74 | 4.66× |
+
+客户端指标波动更大，下表给出两个档位六个场景的 TTFT/TPOT p50 与 p95 中位数，以及每次运行的 radix/naive 比值中位数（原始三次值见 `results/v02-repeat-20261214/` 快照里的 `summary.json`）。
+
+| 场景 | radix TTFT p50（区间倍数） | naive TTFT p50（区间倍数） | radix/naive TTFT p50 | radix/naive TTFT p95 | radix/naive TPOT p50 | radix/naive TPOT p95 | radix/naive 输出吞吐 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| S1-multiturn | 62.97（1.73×） | 108.90（1.98×） | 0.578 | 0.640 | 0.686 | 0.376 | 1.812 |
+| S2-c1 | 55.95（1.20×） | 105.63（3.58×） | 0.530 | 0.595 | 0.988 | 0.774 | 1.362 |
+| S2-c2 | 72.15（1.40×） | 110.15（4.12×） | 0.655 | 0.626 | 1.085 | 1.183 | 1.411 |
+| S2-c4 | 49.79（1.46×） | 92.99（3.44×） | 0.535 | 0.524 | 0.935 | 0.976 | 1.308 |
+| S2-c8 | 47.29（1.14×） | 135.88（5.91×） | 0.348 | 0.448 | 0.536 | 0.528 | 2.198 |
+| S4-arrivals | 41.16（1.56×） | 58.37（3.52×） | 0.705 | 0.747 | 1.050 | 0.711 | 1.031 |
+
+从表里能读出三个层次的现象。第一，profile 级窗口时长完全不可用作绝对性能指标：`radix` 从 59 s 涨到 218 s、`naive` 从 64 s 涨到 293 s，同时 `idle` 占比从约 0.6 涨到约 0.87，说明墙钟里被放大的部分是调度器阻塞等待而不是模型计算。这与每个场景都以独立子进程执行、需要重新加载 tokenizer 有关，也与实验机是 128 核共享机、三次运行期间 load average 稳定在 20 以上（其他用户同时跑 CPU 任务）有关。第二，真正反映 GPU 侧稳态的每步指标相当稳定：`radix` 的 decode gap p50 在 7.29 至 7.80 ms 之间（1.07×）、decode forward p50 在 6.52 至 6.78 ms 之间（1.04×），`naive` 稍差但同量级；淘汰次数 81 至 84（1.04×）、显存 p50 三次逐位相同，说明批组成与缓存容量这类结构性量是可复现的。第三，客户端 p50 的离散度在档位之间差异明显：`radix` 的 TTFT p50 区间倍数是 1.14 至 1.73，`naive` 是 1.98 至 5.91。这个差异符合机制——`naive` 每个请求都要整段 prefill，探针记录到的单段最大 extend 长度在 `naive` 下是 1964 token、在 `radix` 下是 1034 token，前者对共享 CPU 上的 kernel 发射与同步更敏感，于是同一份代码的 TTFT 更容易被外部负载推高。命中率是唯一三次完全一致的量（`radix` 的 S1 为 0.7214、S2 各档为 0.0051 至 0.0053、S4 为 0.0066，`naive` 全为 0），因为它只取决于 prompt 内容与缓存状态，不取决于时序。
+
+由此得出的使用边界是：跨运行比较只能用中位数与比值方向，不能引用任何单次绝对值来论证收益；`radix/naive` 的比值本身也在漂移（TTFT p50 在 S2-c8 上三次分别是 0.992、0.380、0.160），所以本轮的收益判断只用"三次中位数比值"这一个口径，并在正文里同时保留每次运行的比值。`radix` 在 TTFT 上有稳定优势（六个场景的中位数比值全部小于 1），在 TPOT 上并非全面领先：S2-c2 与 S4 的中位数比值分别是 1.085 和 1.050，即 radix 反而更慢约 5% 至 9%，这与"前缀命中只省 prefill、不省 decode 步"的预期一致，也与 TPOT 主要受每步 CPU 开销支配（见 6.4 节）的解释一致。
+
+### 6.8 跨档位输出差异与复用档正确性
+
+正确性要分两层回答：第一层是"前缀缓存是否破坏了语义"，第二层是"同一条路径上的输出是否可复现"。前者不能直接用文本哈希跨档位比对来判定，后者才是缓存实现自身的可测属性。
+
+先说第一层的现象。以 `radix` 为基线逐请求比对客户端收到的全文哈希（`scripts/v02_correctness.py`），`naive` 的相对一致率在三次运行里分别是：`dd151df8` 的 S1 0.667、S2-c1 0.438、S2-c2 0.438、S2-c4 0.250、S2-c8 0.375、S4 0.750；`06c0cef8` 的 S1 0.667、S2-c1 0.438、S2-c2 0.438、S2-c4 0.438、S2-c8 0.438、S4 0.625。token 数一致率是 1.0（只有 S4 一例为 23/24，对应该请求的 `steps_delta=0` 残差），没有任何截断、乱码或空输出。把这些差异当成"缓存算错了"是错的，理由有三条相互独立的证据。
+
+第一条证据是"同档位跨运行也不完全确定"。同一份代码、同一档位、同一 key，在 `dd151df8` 与 `06c0cef8` 两次运行之间逐位比较引擎 token 序列：`radix` 相同 65/69、`naive` 相同 64/69；按客户端全文哈希比较则是 `radix` 85/93、`naive` 83/93（约 0.89 至 0.91）。也就是说，即使完全不涉及跨档位对比，引擎在并发 batching 下本来就不是逐位确定的，数值噪声基线约为 10%。而同一运行内 `radix` 与 `naive` 的一致率只有 0.375 至 0.495，显著低于噪声基线，说明两档走的确实是不同的数值路径，而不是随机抖动。
+
+第二条证据是"差异与否和是否真的复用了前缀无关"。逐位比较三次运行的引擎 token 序列，`radix` 与 `naive` 的逐位相同率分别是 0.516（`e8219d74`）、0.495（`dd151df8`）、0.538（`06c0cef8`），首个分歧位置的分布是最小 6、中位 22 至 25、最大 52 至 61，全部落在 prompt 之后的生成段；所有请求的第一个生成 token 在全部比较里都相同。另一方面，基础场景里 `radix` 的前缀命中短得几乎可以忽略：105 次 `match` 事件中只有 1 次为 0，其余都是 3、5、6、7 个 token（各 16、36、36、10 次），另有 263、1095、1328 三个长命中各 1 至 2 次——这正是 S2 各场景命中率只有 0.5% 的来源，共享的只是 chat template 开头那几个 token。命中 3 个 token 的请求同样会分歧，这一事实本身就排除了"复用越多越容易出错"的假设。
+
+第三条证据是机制层面的。`third_party/mini-sglang/python/minisgl/attention/fi.py:203-208` 的 `prepare_metadata` 按 batch 的整体形状三选一：`if max_seqlen_q == 1` 走 decode 分支，`elif all(l == 0 for l in cached_lens)` 走整段 prefill 分支（`cu_seqlens_q_cpu = cu_seqlens_k_cpu`），否则走 extend prefill 分支（`cu_seqlens_q_cpu = torch.tensor([0] + seqlens_q, **CPU_KWARGS).cumsum_(dim=0)`）。只要 batch 里有一个请求的 `cached_len > 0`，整个 batch 就从"整段 prefill"切到"extend prefill"，`seqlens_q` 也随 `extend_len` 变化。`radix` 档因为这 3 至 7 个 token 的模板命中，几乎每一个 prefill 批都走了 extend 路径；`naive` 档的 `cached_len` 恒为 0（除了同请求被切块的续算），永远走整段路径。FlashInfer fa2 在两种 `q` 长度下的 kernel 选择与 bf16 归约顺序不同，近似并列的 logits 在贪心 argmax 上被翻转，于是从某个位置起两条文本各自续写。这与 `PROJECT_SPEC.md` 第 5.5 节"不要求所有不同 GPU Kernel 的浮点输出逐位一致"的表述是一致的，也是把跨档位哈希差判定为数值容差而非语义错误的依据。
+
+再说第二层，用 `S3-reuse` 档做的受控实验是决定性的。该场景让 8 个 1024 token 的上下文各连续发 3 次，页池是 16384 页（足够让整段前缀留在缓存），`reuse-radix` 与 `reuse-naive` 只有 `cache_type` 不同。探针数据表明复用确实发生且路径清晰：`reuse-radix` 的 26 次 `match` 里 16 次 `matched=1031`、9 次 `matched=3`、1 次 0；同一 key 第 1 次的 prefill 是 `(extend=1029, cached=3, device=1032)`，第 2、3 次是 `(extend=1, cached=1031, device=1032)`，即命中整段前缀后只推进 1 个 token；`reuse-naive` 的 26 次 `match` 全部为 0，prefill 三次都是 `(extend=1032, cached=0, device=1032)`。两次独立运行（`b5a442e0` 与 `e8c9dfbc`，正序与反序各一次）给出**逐位相同**的结果，说明整条路径上没有随机性。
+
+在这个受控场景里，`reuse-naive` 的 8 个重复 prompt 三次输出全部相同（`inconsistent_prompts=0`），因为它们每次都走同一条整段 prefill 路径；`reuse-radix` 则出现 4 个 prompt 的第 1 次与第 2、3 次不同（`inconsistent_prompts=4`），而第 2 次与第 3 次彼此完全一致（token 序列逐位相同 8/8）。四个分叉 key 的首个分歧位置分别是 32、43、40、60，全部远晚于首 token，文本差异都是英文散文里的近义改写或一个逗号（例如 "resume is supposed to be in Chinese, but the user might have translated it" 对 "resume should cover key areas like skills, experience, and achievements"，"upsilon latency cycle" 对 "sigma latency cycle"，"pi process, resume" 对 "pi process resume"），没有一处是语义崩坏或重复输出。因此缓存语义是保住的：命中路径自身可复现、跨运行可复现、首 token 与热路径一致，差异只存在于"冷启动整段 prefill"与"命中后 extend prefill"两种计算形状之间。
+
+同时要明确记录本轮没有验证、也不打算作为验收条件的强断言：没有证明"同一 prompt 在 radix 命中与 naive 重算下逐 token 完全等价"，而且在上面的机制下这个断言本就不成立；正确的判据是"路径内确定性 + 语义等价（人工核对改写）+ 数值容差"，这也正是 `PROJECT_SPEC.md` 第 5.5 节允许的口径。
+
+最后记录一个负收益结果，避免把前缀缓存说成无条件有利。在 `S3-reuse` 这样"8 个 prompt 依次发、每个重复 3 次"的串行负载下，`reuse-radix` 比 `reuse-naive` 更慢：`e8c9dfbc` 里 radix 的 TTFT p50 是 67.0 ms、TPOT p50 是 8.91 ms、输出吞吐 83.0 token/s，naive 分别是 58.6 ms、7.12 ms、108.3 token/s；`b5a442e0` 里两者分别是 288.7/13.46/36.4 与 75.7/7.79/79.3（这一次受外部争用影响更大，绝对值不可比，但方向一致）。原因在于命中之后每次请求仍要走一次 forward：`extend=1` 只省掉了 1031 个 token 的 prefill 计算，却省不掉这一次 kernel 发射、`match` 的 CPU 成本与同步开销，而串行负载里没有 batch 可以摊薄固定成本。这个结果说明前缀缓存的收益取决于"命中省下的计算占单步固定开销的比例"，在 `--page-size 1`、单请求串行、输出只有 64 token 的条件下比值很差；它不否定 S1 多轮场景里 0.70 倍 TTFT 的正收益，但提醒后续评估必须按场景区分，不能用一个档位的结论覆盖全部负载。
+
+| 运行 | 档位 | TTFT p50/p95/p99 ms | TPOT p50/p95/p99 ms | 输出 tok/s | 命中 token 占比 | 服务端窗口 s | idle 占比 |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| b5a442e0 | reuse-radix | 288.7 / 365.7 / 413.5 | 13.46 / 22.88 / 46.13 | 36.4 | 0.6532 | 41.50 | 0.1691 |
+| b5a442e0 | reuse-naive | 75.7 / 190.8 / 192.6 | 7.79 / 11.21 / 12.05 | 79.3 | 0 | 19.08 | 0.1246 |
+| e8c9dfbc | reuse-radix | 67.0 / 87.0 / 91.8 | 8.91 / 15.93 / 19.74 | 83.0 | 0.6532 | 18.21 | 0.0622 |
+| e8c9dfbc | reuse-naive | 58.6 / 69.9 / 75.1 | 7.12 / 7.70 / 7.77 | 108.3 | 0 | 13.96 | 0.0686 |
 
 ## 7. 局限与后续
 
-第一，本轮只跑了一次完整基线，`PROJECT_SPEC.md` 第 5.4 节要求的"重复至少 3 次"还没有执行；目前的数字用于定位瓶颈和量级判断，不足以作为收益验证的对照，下一轮选定主假设后要以"固定基线版本 + 三次重复 + 中位数与离散度"的方式重跑。
+第一，虽然 `radix` 与 `naive` 已经各跑了三次（6.7 节），但这三次的离散度大到无法支撑"某一档位快百分之几"这类结论：窗口时长差 4 至 6 倍、客户端 p50 差 1.1 至 5.9 倍，能稳定比较的只有每步指标（decode gap、forward、淘汰次数、显存）与命中率。原因是实验机为 128 核共享节点、三次运行期间 load average 一直在 20 以上，且每个场景都以独立子进程重新加载 tokenizer。要把端到端收益做成可判定的对照，需要先在独占或低争用的时段重跑，并把客户端与引擎侧的子进程启动开销从测量窗口里剔除。`radix-ns` 与 `pressure` 两个档位目前仍只有一次样本，它们的数字只能当作量级参考。
 
 第二，本轮的 eager 模式没有开启 CUDA Graph（`--cuda-graph-max-bs 0`），而 CUDA Graph 恰恰会减少 kernel 发射开销，因此"CPU 开销主导"的结论在开启 Graph 后可能减弱。按顺序应先做"原版 + `--cuda-graph-max-bs 8`"的对照，确认每步耗时中发射开销与 Python 开销各占多少，再决定是否值得改代码；这个对照属于下一轮实验，而不是本轮的结论。
 
-第三，共享服务器的资源竞争需要继续显式记录：本轮四次档位启动前都通过了空闲检查，运行期间没有出现其他用户的 compute 进程，但这只是采样观察；后续实验仍要在实验前后保存 GPU 占用、驱动版本与提交号，并记录是否有竞争。
+第三，共享服务器的资源竞争需要继续显式记录：五次运行启动前都通过了空闲检查，运行期间没有出现其他用户的 compute 进程，但这只是 250 ms 采样的观察；后续实验仍要在实验前后保存 GPU 占用、驱动版本与提交号，并记录是否有竞争。本文已按运行把 `gpu.csv` 与 `run.json` 的 `apps_before` 一并回传，竞争情况可以从快照复查，而不是只依赖文字描述。
 
 第四，S4 的到达密度、S2 的并发上限（8）和单次运行的样本量都不足以支撑"调度不公"或"长尾"层面的强结论；本轮没有观察到 decode 饥饿，不等于更高压力下不存在，后续验证需要专门设计更重的负载。
 
 第五，Trace 适配目前只完成"重建 + 校验"，重建出的请求还没有真正打进服务；把 Trace 请求接入 GPU 实验、并跑出与合成负载的对比，是后续工作。内核级 Profiler 方面，实验机有 `/usr/local/bin/nsys` 但没有 `ncu`，本轮的 profiling 证据来自自建探针（引擎侧事件）而不是 Nsight；如果后续需要区分 kernel 发射、CUDA API 与 Python 各占多少，可以再补一轮 `nsys profile` 短时采样，报告留在个人目录、只回传脱敏摘要。
 
-第六，相同配置的第二次独立运行在 2026-12-14 08:30Z 尝试时被 GPU2 上其他用户的进程占用（约 1.47 GB），`preflight` 连续 6 次检查未放行，运行自动中止；跨档位正确性对比（`v02_correctness.py`）因此也尚未执行，这两项会等 GPU 空闲后补做，本文结果暂以单次运行为准。
+第六，五次运行里有四次是在 GPU3（`GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`）上完成的，首轮在 GPU2 上，两张卡同型号、同驱动（550.144.03）、启动前都通过同一套 `preflight`（单卡空闲显存 ≥ 8 GiB 且无其他 compute 进程），但本文没有做两卡之间的交叉对照，因此不能排除卡间差异对绝对值的贡献；这也是为什么 6.7 节只用比值方向与中位数。另有一次运行（`566e8aaa`，08:30:46Z）在 GPU2 上因其他用户进程占用约 1.47 GB、`preflight` 连续 6 次未放行而自动中止，该次只有 `commit.txt`/`exit.txt`/`run.remote.log` 回传，作为失败记录保留在 `results/returned/` 下，没有计入任何统计。
 
-下一步的最小任务因此是：先完成"原版 + CUDA Graph 开启"的对照（回答 CPU 开销中有多少来自 kernel 发射），再设计"每步 CPU 开销"的最小改动方案并准备三次重复的收益验证；同时补齐正确性测试用例，把 dedup 活页释放、abort 立即释放、EOS 多 token 这三处风险变成可执行的回归测试。这些工作与 V0.3 的边界还要按 `PROJECT_SPEC.md` 与用户确认后再推进。
+第七，前缀缓存并非无条件有利：在 `S3-reuse` 的串行负载下 `reuse-radix` 比 `reuse-naive` 慢（6.8 节末段），命中率 65.3% 却换来更长的 TTFT，说明"命中率"本身不是收益指标，收益取决于命中省下的计算能否摊薄单步固定开销。这一点在后续任何缓存相关改动里都要作为前提条件写清楚。
+
+下一步的最小任务因此是：先完成"原版 + CUDA Graph 开启"的对照（回答 CPU 开销中有多少来自 kernel 发射），再设计"每步 CPU 开销"的最小改动方案并准备三次重复的收益验证；同时补齐正确性测试用例，把 dedup 活页释放、abort 立即释放、EOS 多 token 这三处风险变成可执行的回归测试，并把 6.8 节的判据（路径内确定性 + 语义等价 + 数值容差）固化成脚本，避免后续每次改动都重新论证"跨档位哈希差是否等于错误"。这些工作与 V0.3 的边界还要按 `PROJECT_SPEC.md` 与用户确认后再推进。

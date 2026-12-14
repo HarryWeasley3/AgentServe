@@ -58,6 +58,8 @@ __pycache__/
 !/results/v01-host/qwen-config.json
 !/results/v02-baseline-*/
 !/results/v02-baseline-*/**
+!/results/v02-repeat-*/
+!/results/v02-repeat-*/**
 logs/
 tmp/
 traces/

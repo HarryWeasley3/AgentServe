@@ -1,0 +1,125 @@
+{
+  "run": "v02-server-20261214T094020Z-e8c9dfbc",
+  "profiles": [
+    "reuse-naive",
+    "reuse-radix"
+  ],
+  "scenarios": {
+    "S3-reuse": {
+      "reuse-naive": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 8,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 4,
+          "text_equal_ratio": 0.5,
+          "tokens_equal": 8,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": [
+            {
+              "key": "15059565a895d798",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "bde13d2133318add",
+              "right_sha256": "46209607539ea7d1",
+              "left_chars": 276,
+              "right_chars": 293
+            },
+            {
+              "key": "1b40d7196abc7d60",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "74bbea967eb84c66",
+              "right_sha256": "bdecd138704037c2",
+              "left_chars": 258,
+              "right_chars": 255
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "a3ad05a11567317d",
+              "right_sha256": "0f920e72e0838e44",
+              "left_chars": 287,
+              "right_chars": 292
+            },
+            {
+              "key": "ff9c30e7e1057f9e",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "d1ed530575ec84cb",
+              "right_sha256": "05f32b9197fdffb3",
+              "left_chars": 302,
+              "right_chars": 285
+            }
+          ]
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 8,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "reuse-radix": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 8,
+          "inconsistent_prompts": 4,
+          "examples": [
+            {
+              "key": "1b40d7196abc7d60",
+              "occurrences": 3,
+              "hashes": [
+                "30f2831c47006887",
+                "74bbea967eb84c66",
+                "74bbea967eb84c66"
+              ],
+              "ntokens": [
+                63,
+                63,
+                63
+              ]
+            },
+            {
+              "key": "313bb8853b43dfbd",
+              "occurrences": 3,
+              "hashes": [
+                "7edae354bfba514c",
+                "b08bec0a8d6d540c",
+                "b08bec0a8d6d540c"
+              ],
+              "ntokens": [
+                63,
+                63,
+                63
+              ]
+            },
+            {
+              "key": "87aa67ca6ee7a5a5",
+              "occurrences": 3,
+              "hashes": [
+                "58da050323182437",
+                "a3ad05a11567317d",
+                "a3ad05a11567317d"
+              ],
+              "ntokens": [
+                63,
+                63,
+                63
+              ]
+            }
+          ]
+        }
+      },
+      "baseline": "reuse-radix"
+    }
+  }
+}
