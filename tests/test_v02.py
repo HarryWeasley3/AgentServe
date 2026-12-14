@@ -586,6 +586,49 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(summary["violations"], 1)
 
 
+class CorrectnessTests(unittest.TestCase):
+    def test_compare_detects_mismatch_and_repeats(self):
+        import v02_correctness
+
+        left = {
+            "k1": {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 10},
+            "k2": {"key": "k2", "ntokens": 8, "text_sha256": "bb", "text_chars": 10},
+        }
+        right = {
+            "k1": {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 10},
+            "k2": {"key": "k2", "ntokens": 8, "text_sha256": "cc", "text_chars": 12},
+        }
+        result = v02_correctness.compare(left, right)
+        self.assertEqual(result["compared"], 2)
+        self.assertEqual(result["text_equal"], 1)
+        self.assertEqual(result["mismatch_examples"][0]["key"], "k2")
+
+        rows = [
+            {"key": "a", "text_sha256": "11"},
+            {"key": "a", "text_sha256": "11"},
+            {"key": "b", "text_sha256": "22"},
+            {"key": "b", "text_sha256": "33"},
+        ]
+        repeat = v02_correctness.repeat_consistency(rows)
+        self.assertEqual(repeat["repeated_prompts"], 1)
+
+    def test_analyze_reads_returned_run_layout(self):
+        import v02_correctness
+
+        with scratch_dir() as tmp:
+            root = Path(tmp) / "run"
+            for profile, sha in (("radix", "aa"), ("naive", "aa")):
+                sdir = root / "profiles" / profile / "scenarios" / "S2-c1"
+                sdir.mkdir(parents=True)
+                rows = [{"key": "k1", "ntokens": 8, "text_sha256": sha, "text_chars": 4}]
+                (sdir / "client.jsonl").write_text(
+                    "\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            summary = v02_correctness.analyze(root)
+            entry = summary["scenarios"]["S2-c1"]
+            self.assertEqual(entry["naive"]["compare_to_radix"]["text_equal"], 1)
+            self.assertIn("跨档位输出一致性", v02_correctness.render_markdown(summary))
+
+
 class WorkflowCpuTests(unittest.TestCase):
     @staticmethod
     def _write(out: Path, payload: dict, commit: str) -> None:

@@ -14,6 +14,7 @@ key 完全一致，可以逐请求关联客户端与引擎两侧的延迟。
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -161,6 +162,9 @@ class ChatClient:
             sse_events=sse_events,
             finish_chunks=finish_chunks,
             text_chars=len(text),
+            # 只保存哈希而不是全文：既能跨档位逐请求比较输出是否一致（贪心解码下
+            # 同 prompt 应得到同样 token 序列），又不让结果目录包含大量生成文本。
+            text_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
             tpot_ms=None if first_token is None or steps < 2
             else (last_token - first_token) * 1000.0 / (steps - 1),
             text=text,
