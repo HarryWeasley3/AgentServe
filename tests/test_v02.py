@@ -428,7 +428,9 @@ class AnalyzeTests(unittest.TestCase):
         path.write_text("".join(json.dumps(record) + "\n" for record in records),
                         encoding="utf-8")
 
-    def _build_profile(self, out: Path, profile: str, matched: int, ttft: float) -> None:
+    def _build_profile(self, out: Path, profile: str, matched: int, ttft: float,
+                       post_idle: tuple[float, float] | None = None,
+                       extra_tokens: int = 0) -> None:
         pdir = out / "profiles" / profile
         sdir = pdir / "scenarios" / "S1"
         sdir.mkdir(parents=True)
@@ -453,14 +455,21 @@ class AnalyzeTests(unittest.TestCase):
             {"e": "token", "t": 1.6, "uid": 0, "tok": 11, "finished": 1},
             {"e": "sync", "t": 1.7, "phase": "prefill", "n": 1, "dt": 0.4},
         ]
+        for extra in range(extra_tokens):
+            events.append({"e": "token", "t": 1.62 + extra * 0.01, "uid": 0,
+                           "tok": 12 + extra, "finished": 1})
+        if post_idle is not None:
+            events.append({"e": "idle", "t": post_idle[0], "dt": post_idle[1], "msgs": 1})
         self._write_jsonl(pdir / "scheduler.jsonl", events)
         (pdir / "gpu.csv").write_text(
             "2026/12/14 05:00:00.000, 24564, 1500, 23064, 10\n"
             "2026/12/14 05:00:00.250, 24564, 1600, 22964, 30\n", encoding="utf-8")
+        engine_tokens = 3 + extra_tokens
         self._write_jsonl(sdir / "client.jsonl", [{
             "scenario": "S1", "index": 1, "turn": 1, "key": key, "input_len": len(ids),
             "max_tokens": 4, "ntokens": 3, "ttft_ms": ttft, "tpot_ms": 10.0,
             "e2e_ms": 50.0, "error": None, "text": "abc",
+            "steps_delta": 3 - engine_tokens,
         }])
         (sdir / "bench.json").write_text(json.dumps(
             {"scenario": "S1", "wall_s": 2.0, "requests": 1, "errors": 0}), encoding="utf-8")
@@ -484,6 +493,30 @@ class AnalyzeTests(unittest.TestCase):
             self.assertAlmostEqual(summary["comparisons"]["S1"]["client"]["ttft_ms"]["ratio"],
                                    100.0 / 120.0, places=3)
             self.assertIn("radix 与 naive 对照", v02_analyze.render_markdown(summary))
+
+    def test_analyze_idle_ratio_excludes_boot(self):
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps({"commit": "abc"}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0, post_idle=(1.2, 0.4))
+            summary = v02_analyze.analyze(out)
+            engine = summary["profiles"]["radix"]["engine"]
+            # 窗口从第一个请求到达（1.0s）算到最后一个事件（1.7s），启动期的 0.5s 空闲不计入。
+            self.assertAlmostEqual(engine["idle_window_s"], 0.4)
+            self.assertAlmostEqual(engine["idle_s"], 0.9)
+            self.assertAlmostEqual(engine["idle_ratio"], 0.5714, places=3)
+
+    def test_analyze_engine_token_delta(self):
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps({"commit": "abc"}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0, extra_tokens=2)
+            summary = v02_analyze.analyze(out)
+            scenario = summary["scenarios"]["radix"]["S1"]
+            self.assertEqual(scenario["engine"]["engine_tokens"], 5)
+            self.assertAlmostEqual(scenario["engine"]["token_step_delta"]["mean"], 2.0)
+            self.assertEqual(scenario["engine"]["token_count_mismatch_count"], 1)
+            self.assertEqual(scenario["client"]["steps_delta"]["mean"], -2.0)
 
     def test_analyze_reports_missing_events(self):
         with scratch_dir() as tmp:
