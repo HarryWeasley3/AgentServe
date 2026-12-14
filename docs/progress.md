@@ -1,16 +1,20 @@
 # AgentServe 进度
 
-**2026-12-14 · V0.1 验收完成。** 原版 Mini-SGLang 在共享服务器的单张 RTX 4090 上运行 Qwen3-0.6B，三组两轮对话全部通过。GPU 实验与验收范围已统一为服务器单卡。V0.2 的下一步是固定负载与预热规则，测量原版引擎的 TTFT、TPOT 和吞吐。
+**2026-12-14 · V0.1 验收完成，V0.2 基线完成。** 原版 Mini-SGLang 在共享服务器的单张 RTX 4090 上运行 Qwen3-0.6B，三组两轮对话全部通过。GPU 实验与验收范围已统一为服务器单卡。V0.2 的首项任务——固定负载与预热规则、测量原版引擎的 TTFT、TPOT 与吞吐——已执行并留下可复现结果，瓶颈分析指向每步 CPU 发射与 Python 调度开销。
 
 ## 2026-12-14 · V0.2 进行中
 
-**状态：进行中。** 测量工具链、合成负载与 Mooncake Trace 适配已在 CPU 侧完成并通过测试；GPU 基线实验正在等待已授权的 GPU2 空闲，尚无可以报告的性能结果。
+**状态：首项任务（GPU 性能基线）已完成，结果可复现。** `v02-server-20261214T074723Z-e8219d74`（commit `ea4a62b6b05c7495fa933cf5559b0d7e678fa394`）在授权的 GPU2 上跑完 `radix`、`naive`、`radix-ns`、`pressure` 四个档位、7 组场景、303 个正式请求与 24 个预热请求；四个档位退出码为 0，模型与 GPU 校验通过，运行结束后显存全部回收（`cleanup.released` 均为真）。完整结果、口径与瓶颈分析见 `docs/experiments/v02-baseline.md`，轻量快照（含全文件 SHA256 清单）在 `results/v02-baseline-20261214T074723Z-e8219d74/`，原始 JSONL 与日志保留在本地 `results/returned/`。
 
-已经完成的部分包括：自建的测量工具链（`scripts/v02_server.py`、`v02_probe.py`、`v02_worker.py`、`v02_bench.py`、`v02_analyze.py`、`v02.py`、`v02_trace.py`，以及 `scripts/workflow.py` 的 V0.2 流程）；本地 41 项单元测试通过（其中 21 项为本阶段新增），实验机的 CPU 验收在 `cpu-20261214T064405Z-aadaf49d` 通过；设计文档 `docs/design/v02-harness.md` 与实验方案 `docs/experiments/v02-baseline.md` 已落盘。Mooncake Trace 已完成下载校验与结构适配：12,031 条记录、块大小 512、块级共享率 36.6%、token 级 37.4%、`len(hash_ids) == ceil(input_length/512)` 违例 0、抽样 200 条重建长度偏差均值 +194.5 token，结果与原始文件在 `docs/experiments/v02-trace.md`、`results/trace-cpu-20261214-raw/`。上游调研记录在 `docs/research/upstream-2026-12.md`：固定 commit `9a91cfa` 就是上游 main 的 HEAD、此后 7 个月零提交、104 个 issue/PR 全部未合并，并给出本轮候选问题的优先级排序；Trace 的字段、授权与偏差记录在 `docs/research/mooncake-trace-2026-12.md`。
+已经完成并落盘的部分：自建测量工具链（`scripts/v02_server.py`、`v02_probe.py`、`v02_worker.py`、`v02_bench.py`、`v02_analyze.py`、`v02.py`、`v02_trace.py` 与 `scripts/workflow.py` 的 V0.2 流程）；本地 43 项单元测试通过（其中 23 项为本阶段新增），实验机 CPU 验收在 `cpu-20261214T064405Z-aadaf49d` 通过；设计文档 `docs/design/v02-harness.md`、实验方案与结果 `docs/experiments/v02-baseline.md`；Mooncake Trace 完成下载校验与结构适配（12,031 条记录、块大小 512、块级共享率 36.6%、token 级 37.4%、长度重建偏差均值 +194.5 token，见 `docs/experiments/v02-trace.md` 与 `results/trace-cpu-20261214-raw/`）；上游调研记录在 `docs/research/upstream-2026-12.md`，Trace 字段与授权记录在 `docs/research/mooncake-trace-2026-12.md`。
 
-GPU 基线目前被共享服务器的资源占用阻塞。2026-12-14 05:22Z 至 06:44Z 共尝试五次：前两次因工具链自身缺陷失败（`v01.prepare` 在父进程里做算子自检、留下 CUDA 上下文导致启动前空闲检查失败；场景驱动端口检查没有 `SO_REUSEADDR`、在 `TIME_WAIT` 上误报占用；严格 token 计数把 overlap 调度的正常收尾残差判成错误），后两次被 `preflight` 正确拦下——其他用户的 `clip-kd` 进程占用了 GPU2。失败运行的远端日志、退出码与回传目录都已保留，没有伪造任何结果。
+本轮实测的关键数字：单流 TTFT 约 30 至 75 ms，TPOT 约 6.6 至 10.5 ms，并发 8 时输出吞吐约 565 token/s；S1 多轮负载的 token 级命中率为 72.1%，radix 相对 naive 的 TTFT 为 0.70 倍、TPOT 为 0.68 倍、输出吞吐提升 1.37 倍；关闭 overlap 的 `radix-ns` 在 S2-c2 的 TPOT 从 8.71 ms 升到 21.86 ms。瓶颈证据指向每步 CPU 发射与 Python 调度开销：`decode` forward 的 p50 约 6.5 ms、batch 中位数为 1、GPU 利用率均值仅约 10%，而 0.6B bf16 权重的带宽下界约 1.2 ms。原先设想的"持续 prefill 让 decode 饥饿"在这一轮负载密度下没有被复现（prefill 只插入约 2.4% 的 decode 间隔），结论与候选问题排序见 `docs/experiments/v02-baseline.md` 第 6.4 与 6.6 节。overlap 收尾竞态导致的"客户端少收 1 个 token"也在 105 个请求上得到确认，并已写入 harness 文档。
 
-剩余工作是：等待 GPU2 空闲后跑完四档位 × 七场景基线并做初步 Profiling；把结果与瓶颈分析填进 `docs/experiments/v02-baseline.md`；更新 README 的 V0.2 工具与结果摘要；完成自检后提交审核。
+取得这次有效结果之前的失败也如实保留：05:22Z 至 07:47Z 之间的五次尝试里，前两次是工具链自身缺陷（`v01.prepare` 在父进程做算子自检、留下 CUDA 上下文导致启动前的空闲检查失败；场景驱动的端口检查没有 `SO_REUSEADDR`，在 `TIME_WAIT` 上误报占用；严格 token 计数又把 overlap 调度的正常收尾残差判成错误），后三次被 `preflight` 正确拦下——其他用户的进程占用了 GPU2，其中一次连续重试 6 次、每次间隔 10 秒仍未通过。失败运行的远端日志、退出码与回传目录都保留在本地，没有把失败写成通过。
+
+遗留问题需要如实记录：基线只跑了一次，尚未满足 `PROJECT_SPEC.md` 第 5.4 节"重复至少 3 次"；实验使用 eager 模式、未开 CUDA Graph，因此"CPU 开销主导"需要在开启 Graph 的对照下再确认；S4 的到达密度不足以制造饥饿；`pressure` 档的页池只有 2048 个 token，测到的是极端淘汰而非正常容量下的缓存行为；Trace 只完成重建与校验，尚未把重建请求真正打进服务；S2 各场景的 p50 差异在 16 个请求的样本上不稳定，不能当结论。
+
+下一步的最小任务：先做"原版 + `--cuda-graph-max-bs 8`"的对照，回答每步开销里 kernel 发射与 Python 各占多少；同时补齐 dedup 活页释放、abort 立即释放、EOS 多 token 这三处上游风险的正确性回归测试。完成自检后按原定验收标准整理材料，提交审核；未经确认不进入 V0.3。
 
 ## V01-SERVER-20261214T040331Z-cab8db9b
 

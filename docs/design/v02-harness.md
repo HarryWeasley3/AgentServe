@@ -56,7 +56,7 @@ flowchart LR
 
 客户端直接对 `/v1/chat/completions` 发流式请求，用原始 HTTP 连接逐段读取 SSE，而不是走 OpenAI SDK。这样做是为了控制计时边界：`ttft_ms` 定义为从发出请求到收到第一个 token chunk 的时间，`tpot_ms` 定义为第一个 token 之后相邻 token chunk 的平均间隔，`e2e_ms` 从请求发出到流结束。每个 token chunk 的到达时刻都单独记录在 `token_times` 数组里，供后续算 P50/P95/P99 和画时间线。请求统一 `temperature=0, top_k=1, ignore_eos=True`，并且显式校验收到的 token 步数等于 `max_tokens`。
 
-这里有一处必须记录的上游行为：在 overlap 调度下，请求收尾时调度器可能对同一个请求重复发出一条 `finished=True` 的 `DetokenizeMsg`，前端在收到第一条 finished ack 后就会 `break` 并删除 ack 表项，第二条 ack 到达时因 uid 已不存在而被丢弃。客户端看到的现象是恰好少一个 token chunk（64 期望、63 实得），而引擎侧探针记录的 token 事件数是对的。这个差异是上游 overlap 调度的收尾竞态，不是客户端解析错误；工具因此允许 1 个 token 的缺口并在 `steps_delta` 字段里显式记录，超过 1 个仍视为异常。后续正式基线会同时对比 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1` 的档位，验证这个解释。
+这里有一处必须记录的上游行为：在 overlap 调度下，请求收尾时调度器可能对同一个请求重复发出一条 `finished=True` 的 `DetokenizeMsg`，前端在收到第一条 finished ack 后就会 `break` 并删除 ack 表项，第二条 ack 到达时因 uid 已不存在而被丢弃。客户端看到的现象是恰好少一个 token chunk（64 期望、63 实得），而引擎侧探针记录的 token 事件数是对的。这个差异是上游 overlap 调度的收尾竞态，不是客户端解析错误；工具因此允许 1 个 token 的缺口并在 `steps_delta` 字段里显式记录，超过 1 个仍视为异常。后续正式基线会同时对比 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1` 的档位，验证这个解释。2026-12-14 的基线运行已经验证了这一点：`radix`、`naive`、`pressure` 三个开启 overlap 的档位，全部 105 个正式请求的 `steps_delta` 都恰好是 1；关闭 overlap 的 `radix-ns` 档位则完全一致（0）。探针日志里每个非预热请求都有两个 finished token 事件（例如请求 0：6 个 unfinished + 1896(finished) + 264(finished)），和"多生成 1 个 token、发送两次 finished 回复、前端收到第一次即中断"的解释吻合。因此按标称 `max_tokens` 计算输出长度会差 1，TPOT 不受影响。
 
 ## 5. 档位与场景
 
@@ -67,3 +67,5 @@ flowchart LR
 ## 6. 已知局限
 
 第一，跨进程时钟只能做相对比较，客户端与调度器事件不能直接相减。第二，客户端 token 步数存在上述 upsteam 收尾竞态造成的 ±1 偏差，所以以引擎侧 token 事件作为 token 数的权威来源，客户端只负责"用户可观察到的"到达时间。第三，共享服务器上其他用户的进程可能在档位之间短暂占用显卡，驱动脚本在每次启动前做空闲检查并重试，但如果实验期间发生资源竞争，结果只能作废重跑，不能把噪声当结论。第四，`idle` 事件只在调度器阻塞等待消息时记录，无法覆盖启动加载、tokenizer 等纯 CPU 阶段，因此 `idle_ratio` 只在"首个 arrive 到最后一个 token"的窗口内有意义，报告里会显式标注窗口与样本量。
+
+此外还有三点口径边界需要在读结果时记住。其一，`decode_gap` 的 p99 和最大值会被场景之间的空闲污染（例如 `radix` 的最大间隔 7 秒出头基本都来自场景切换和 Trace 阶段，而不是模型卡顿），所以结论以 p50/p95 为主，长尾只在"间隔是否被 prefill 插入"这类比例统计里使用。其二，引擎侧统计包含每个场景开头的两个预热请求，它们的 p99 和最大值会包含首次 kernel 编译的秒级尖峰（例如 `pressure` 的 prefill forward 最大值 3.5 秒，这一场景所有 26 次 prefill 中只有预热请求是这个量级），所以引擎侧长尾要结合预热标记一起看。其三，每个场景的执行体是独立子进程，里面要加载 tokenizer（约 8 秒）再发请求，因此 `profile` 级窗口包含这部分启动开销，`idle_ratio` 不等于"模型在空闲"。
