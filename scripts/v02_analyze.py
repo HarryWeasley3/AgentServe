@@ -107,7 +107,7 @@ def index_events(events: list[dict]) -> dict:
         elif kind == "evict":
             evicts.append(event["dt"])
         elif kind == "idle":
-            idle.append(event["dt"])
+            idle.append((moment, event["dt"]))
     return {
         "boot": boot,
         "arrivals": arrivals,
@@ -130,9 +130,16 @@ def engine_batch_summary(index: dict) -> dict:
     wall = None
     if index["first_t"] is not None:
         wall = index["last_t"] - index["first_t"]
+    # idle 占比只在"第一个请求到达 → 最后一个 token"的窗口内有意义：
+    # 启动加载、tokenizer 等纯 CPU 阶段的空闲属于服务生命周期，不是调度行为。
+    window_start = index["first_t"]
+    if index["arrivals"]:
+        window_start = min(event["t"] for event in index["arrivals"].values())
+    window = None if index["last_t"] is None else index["last_t"] - window_start
     prefill = [event["n"] for event in index["schedule_events"] if event["phase"] == "prefill"]
     decode = [event["n"] for event in index["schedule_events"] if event["phase"] == "decode"]
-    idle_total = sum(index["idle"])
+    idle_total = sum(dt for _, dt in index["idle"])
+    idle_window = sum(dt for moment, dt in index["idle"] if moment >= window_start)
     ordered = sorted(index["schedule_events"], key=lambda event: event["t"])
     decode_events = [event for event in ordered if event["phase"] == "decode"]
     prefill_times = [event["t"] for event in ordered if event["phase"] == "prefill"]
@@ -145,6 +152,7 @@ def engine_batch_summary(index: dict) -> dict:
             interleaved += 1
     return {
         "wall_s": None if wall is None else round(wall, 3),
+        "window_s": None if window is None else round(window, 3),
         "prefill_batches": len(prefill),
         "prefill_batch_sizes": stats(prefill),
         "decode_batches": len(decode),
@@ -160,7 +168,8 @@ def engine_batch_summary(index: dict) -> dict:
         "evictions": len(index["evicts"]),
         "evict_ms": stats([dt * 1000 for dt in index["evicts"]]),
         "idle_s": round(idle_total, 3),
-        "idle_ratio": None if not wall else round(idle_total / wall, 4),
+        "idle_window_s": round(idle_window, 3),
+        "idle_ratio": None if not window else round(idle_window / window, 4),
         "idle_events": len(index["idle"]),
         "schedule_overhead_ms": stats([event["dt"] * 1000 for event in index["schedule_events"]]),
     }
@@ -184,6 +193,8 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
 
     queue, prefill_to_token, server_tpot, decode_steps = [], [], [], []
     matched_tokens, input_tokens, token_mismatch = [], [], []
+    step_deltas: list[int] = []
+    engine_tokens = 0
     for pair in pairs:
         row, uid = pair["row"], pair["uid"]
         if uid is None:
@@ -193,6 +204,7 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
         prefill = [entry for entry in entries if entry["phase"] == "prefill"]
         first_schedule = prefill[0]["t"] if prefill else None
         token_times = index["tokens"].get(uid, [])
+        engine_tokens += len(token_times)
         if first_schedule is not None:
             queue.append((first_schedule - arrival["t"]) * 1000)
         if first_schedule is not None and token_times:
@@ -204,6 +216,8 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
         if matched is not None:
             matched_tokens.append(matched)
             input_tokens.append(arrival["input_len"])
+        if row.get("ntokens") is not None:
+            step_deltas.append(len(token_times) - row["ntokens"])
         if row.get("ntokens") is not None and len(token_times) != row["ntokens"]:
             token_mismatch.append({"key": row["key"], "client": row["ntokens"],
                                    "engine": len(token_times)})
@@ -215,6 +229,8 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
         "prefill_to_first_token_ms": stats(prefill_to_token),
         "server_tpot_ms": stats(server_tpot),
         "decode_steps": stats(decode_steps),
+        "engine_tokens": engine_tokens,
+        "token_step_delta": stats(step_deltas),
         "matched_tokens": sum(matched_tokens),
         "input_tokens": sum(input_tokens),
         "cache_hit_ratio": None if hit_ratio is None else round(hit_ratio, 4),
@@ -256,6 +272,8 @@ def client_summary(rows: list[dict], wall_s: float) -> dict:
         "ttft_ms": stats(ttft),
         "tpot_ms": stats(tpot),
         "e2e_ms": stats(e2e),
+        "steps_delta": stats([row.get("steps_delta") for row in usable
+                              if row.get("steps_delta") is not None]),
         "streams": stream_stats,
         "input_tokens": in_tokens,
         "output_tokens": out_tokens,
@@ -418,6 +436,12 @@ def render_markdown(summary: dict) -> str:
             lines.append(f"- 引擎侧：排队等待 p50/p95 {queue.get('p50')}/{queue.get('p95')} ms，"
                          f"调度到首 token p50/p95 {prefill.get('p50')}/{prefill.get('p95')} ms，"
                          f"命中 token 占比 {engine.get('cache_hit_ratio')}")
+            delta = engine.get("token_step_delta") or {}
+            if delta.get("count"):
+                lines.append(f"- token 步数（引擎-客户端）均值 {delta.get('mean')}，"
+                             f"范围 {delta.get('min')}..{delta.get('max')}，"
+                             f"完全一致 {engine.get('token_count_mismatch_count')} 个不一致"
+                             f"（引擎 {engine.get('engine_tokens')} 个 token）")
             streams = client.get("streams") or {}
             if streams:
                 parts = []

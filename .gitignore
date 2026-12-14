@@ -4,6 +4,7 @@
 /.work-*/
 /.v02-test-tmp/
 /.v02-check.sh
+/.v02-*.sh
 /third_party/mini-sglang/
 .venv*/
 venv/

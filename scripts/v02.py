@@ -303,32 +303,36 @@ def run(out: Path, uuid: str, profile_names: list[str], trace: bool = False) -> 
         profile = PROFILES[name]
         try:
             run_profile(out, name, profile, model, uuid, env)
-        except BaseException as exc:
+        except BaseException as exc:  # 单个档位失败不阻塞其余档位，汇总后统一退出
             failures.append(f"{name}: {type(exc).__name__}: {exc}")
             print(f"[v02] profile {name} 失败：{exc}", flush=True)
-            break
+            continue
     run_info["status"] = "done" if not failures else "failed"
     run_info["failures"] = failures
     run_info["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     v01.write_json(out / "run.json", run_info)
     if trace:
         # Trace 适配只需要 tokenizer，与 GPU 档位无关；默认不放进基线运行，
-        # 避免让 GPU 实验被一次数分钟的 CPU/网络操作拖长。用 `trace` 阶段单独跑。
+        # 避免让 GPU 实验被一次数分钟的 CPU/网络操作拖长。用 `trace` 阶段单独跑，
+        # 或由 main() 在 GPU 档位之前先执行；这里只负责在 run.json 里记录状态。
         trace_dir = out / "trace"
-        trace_dir.mkdir(exist_ok=True)
-        try:
-            with (trace_dir / "trace.log").open("x") as log:
-                subprocess.run(
-                    [sys.executable, str(ROOT / "scripts" / "v02.py"), "trace",
-                     "--out", str(trace_dir), "--model", model],
-                    cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                    timeout=1800, check=True)
+        if (trace_dir / "trace.json").exists():
             run_info["trace"] = "done"
-        except BaseException as exc:  # Trace 适配不阻塞基线；失败原因保留在 trace/error.txt
-            (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
-                                                 encoding="utf-8")
-            run_info["trace"] = "failed"
-            print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
+        else:
+            trace_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                with (trace_dir / "trace.log").open("x") as log:
+                    subprocess.run(
+                        [sys.executable, str(ROOT / "scripts" / "v02.py"), "trace",
+                         "--out", str(trace_dir), "--model", model],
+                        cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                        timeout=1800, check=True)
+                run_info["trace"] = "done"
+            except BaseException as exc:  # Trace 适配不阻塞基线；失败原因保留在 trace/error.txt
+                (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
+                                                     encoding="utf-8")
+                run_info["trace"] = "failed"
+                print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
     else:
         run_info["trace"] = "skipped"
     v01.write_json(out / "run.json", run_info)
@@ -433,6 +437,19 @@ def main() -> int:
     if args.stage == "trace":
         model = Path(args.model) if args.model else None
         return trace_stage(out, model, args.sample, args.scale)
+    if args.trace:
+        # Trace 适配只依赖 tokenizer 与网络，不占用 GPU；放在 GPU 档位之前先跑，
+        # 这样即使显卡被他人占用导致基线失败，trace 的 CPU 结果也不会白跑。
+        trace_dir = out / "trace"
+        try:
+            trace_stage(trace_dir, Path(args.model) if args.model else None,
+                        args.sample, args.scale)
+            print("[v02] Trace 适配完成", flush=True)
+        except BaseException as exc:
+            trace_dir.mkdir(parents=True, exist_ok=True)
+            (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
+                                                 encoding="utf-8")
+            print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
     return run(out, args.gpu, profile_names, trace=args.trace)
 
 
