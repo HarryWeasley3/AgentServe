@@ -1,0 +1,137 @@
+{
+  "meta": {
+    "generated_at": "2026-12-14T14:13:17Z",
+    "python": "3.12.12",
+    "torch": "2.9.0+cu128",
+    "platform": "Linux-6.8.0-59-generic-x86_64-with-glibc2.35",
+    "page_size": 1,
+    "device": "cpu",
+    "clock": "deterministic FakeClock: +1ns per call"
+  },
+  "differential": {
+    "passed": true,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "ops": 200,
+    "cases": [
+      {
+        "seed": 1,
+        "ops": 200
+      },
+      {
+        "seed": 2,
+        "ops": 200
+      },
+      {
+        "seed": 3,
+        "ops": 200
+      },
+      {
+        "seed": 4,
+        "ops": 200
+      },
+      {
+        "seed": 5,
+        "ops": 200
+      }
+    ]
+  },
+  "directed": [
+    {
+      "name": "shared_prefix_split",
+      "passed": true,
+      "detail": {
+        "orig": {
+          "evicted": 32,
+          "matched_after": 96,
+          "evictable": 128,
+          "clock": 6
+        },
+        "set": {
+          "evicted": 32,
+          "matched_after": 96,
+          "evictable": 128,
+          "clock": 6
+        },
+        "heap": {
+          "evicted": 32,
+          "matched_after": 96,
+          "evictable": 128,
+          "clock": 6
+        }
+      }
+    },
+    {
+      "name": "active_request_protection",
+      "passed": true,
+      "detail": {
+        "orig": {
+          "protected_after_lock": 64,
+          "evicted_locked": 64
+        },
+        "set": {
+          "protected_after_lock": 64,
+          "evicted_locked": 64
+        },
+        "heap": {
+          "protected_after_lock": 64,
+          "evicted_locked": 64
+        }
+      }
+    },
+    {
+      "name": "recompute_after_evict",
+      "passed": true,
+      "detail": {
+        "orig": {
+          "matched_after_evict": 0
+        },
+        "set": {
+          "matched_after_evict": 0
+        },
+        "heap": {
+          "matched_after_evict": 0
+        }
+      }
+    },
+    {
+      "name": "repeated_access_lru",
+      "passed": true,
+      "detail": {
+        "orig": {
+          "evicted": "b"
+        },
+        "set": {
+          "evicted": "b"
+        },
+        "heap": {
+          "evicted": "b"
+        }
+      }
+    },
+    {
+      "name": "capacity_boundary",
+      "passed": true,
+      "detail": {
+        "orig": {
+          "over_eviction_raised": true,
+          "evicted": 32
+        },
+        "set": {
+          "over_eviction_raised": true,
+          "evicted": 32
+        },
+        "heap": {
+          "over_eviction_raised": true,
+          "evicted": 32
+        }
+      }
+    }
+  ],
+  "passed": true
+}

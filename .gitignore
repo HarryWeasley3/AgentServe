@@ -60,6 +60,10 @@ __pycache__/
 !/results/v02-baseline-*/**
 !/results/v02-repeat-*/
 !/results/v02-repeat-*/**
+!/results/v03-cpu-*/
+!/results/v03-cpu-*/**
+!/results/v03-gpu-*/
+!/results/v03-gpu-*/**
 logs/
 tmp/
 traces/

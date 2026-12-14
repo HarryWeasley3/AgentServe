@@ -1,0 +1,6306 @@
+{
+  "meta": {
+    "generated_at": "2026-12-14T14:13:27Z",
+    "python": "3.12.12",
+    "torch": "2.9.0+cu128",
+    "platform": "Linux-6.8.0-59-generic-x86_64-with-glibc2.35",
+    "seed": 7,
+    "trials": 5,
+    "sizes": [
+      16384,
+      65536,
+      262144
+    ],
+    "page_size": 1,
+    "device": "cpu",
+    "clock": "deterministic FakeClock (+1ns/call) for timestamps; perf_counter_ns for timing",
+    "groups": [
+      "scale",
+      "frequency",
+      "pressure",
+      "access",
+      "churn",
+      "memory",
+      "recompute"
+    ]
+  },
+  "scale": [
+    {
+      "shape": "shared-tail",
+      "size_tokens": 16384,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 44,
+          "actual_evicted": 128,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 44,
+          "actual_evicted": 128,
+          "stats_after": {
+            "candidates": 31,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 44,
+          "actual_evicted": 128,
+          "stats_after": {
+            "candidates": 31,
+            "heap_len": 31,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 32,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 32
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 128,
+        "sha1": "c2adffab03c5ac9b"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0223,
+            "median": 0.0235,
+            "mean": 0.08,
+            "p95": 0.2437,
+            "max": 0.2959,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0041,
+            "median": 0.0046,
+            "mean": 0.0103,
+            "p95": 0.0269,
+            "max": 0.0322
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0079,
+            "median": 0.0082,
+            "mean": 0.0091,
+            "p95": 0.0111,
+            "max": 0.0114
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0177,
+            "median": 0.0193,
+            "mean": 0.022,
+            "p95": 0.0301,
+            "max": 0.0321
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0049,
+            "median": 0.0056,
+            "mean": 0.0055,
+            "p95": 0.006,
+            "max": 0.0061
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0165,
+            "median": 0.0183,
+            "mean": 0.0196,
+            "p95": 0.0241,
+            "max": 0.0248
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 128
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 16384,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 224,
+          "actual_evicted": 256,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 224,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 30,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 224,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 30,
+            "heap_len": 30,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 32,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 32
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 256,
+        "sha1": "0049505f4dfce492"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0268,
+            "median": 0.0282,
+            "mean": 0.0346,
+            "p95": 0.0544,
+            "max": 0.0607,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0042,
+            "median": 0.0044,
+            "mean": 0.0048,
+            "p95": 0.006,
+            "max": 0.0064
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0076,
+            "median": 0.0081,
+            "mean": 0.0086,
+            "p95": 0.0102,
+            "max": 0.0106
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0224,
+            "median": 0.0231,
+            "mean": 0.0229,
+            "p95": 0.0234,
+            "max": 0.0234
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0045,
+            "median": 0.0052,
+            "mean": 0.005,
+            "p95": 0.0055,
+            "max": 0.0055
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0225,
+            "median": 0.0235,
+            "mean": 0.0261,
+            "p95": 0.0311,
+            "max": 0.0313
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 256
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 16384,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 1120,
+          "actual_evicted": 1152,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 1120,
+          "actual_evicted": 1152,
+          "stats_after": {
+            "candidates": 23,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 4480,
+          "protected": 0,
+          "nodes": 33,
+          "leaves": 32,
+          "candidates": 32,
+          "requested": 1120,
+          "actual_evicted": 1152,
+          "stats_after": {
+            "candidates": 23,
+            "heap_len": 23,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 32,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 32
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 1152,
+        "sha1": "7392d52403327e76"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.055,
+            "median": 0.0579,
+            "mean": 0.0602,
+            "p95": 0.0712,
+            "max": 0.0745,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0043,
+            "median": 0.0044,
+            "mean": 0.0047,
+            "p95": 0.0058,
+            "max": 0.0061
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0076,
+            "median": 0.0078,
+            "mean": 0.0084,
+            "p95": 0.0102,
+            "max": 0.0107
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0528,
+            "median": 0.0571,
+            "mean": 0.0593,
+            "p95": 0.0694,
+            "max": 0.0716
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0042,
+            "median": 0.005,
+            "mean": 0.0052,
+            "p95": 0.0064,
+            "max": 0.0067
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0599,
+            "median": 0.067,
+            "mean": 0.0665,
+            "p95": 0.0752,
+            "max": 0.077
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 1152
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 65536,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 167,
+          "actual_evicted": 256,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 167,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 126,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 167,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 126,
+            "heap_len": 126,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 128,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 128
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 256,
+        "sha1": "0049505f4dfce492"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0758,
+            "median": 0.0866,
+            "mean": 0.0894,
+            "p95": 0.1093,
+            "max": 0.1143,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0201,
+            "median": 0.0249,
+            "mean": 0.0287,
+            "p95": 0.0408,
+            "max": 0.0432
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0241,
+            "median": 0.0246,
+            "mean": 0.028,
+            "p95": 0.0377,
+            "max": 0.0404
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0633,
+            "median": 0.0849,
+            "mean": 0.0851,
+            "p95": 0.1102,
+            "max": 0.1134
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0155,
+            "median": 0.0185,
+            "mean": 0.0214,
+            "p95": 0.0319,
+            "max": 0.034
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0651,
+            "median": 0.0721,
+            "mean": 0.1101,
+            "p95": 0.1877,
+            "max": 0.1985
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 256
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 65536,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 838,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 838,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 838,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 121,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 128,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 128
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 896,
+        "sha1": "43e70f33671b5fb6"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0757,
+            "median": 0.0813,
+            "mean": 0.0864,
+            "p95": 0.0998,
+            "max": 0.1008,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.016,
+            "median": 0.0184,
+            "mean": 0.0197,
+            "p95": 0.0236,
+            "max": 0.0237
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0222,
+            "median": 0.0234,
+            "mean": 0.0233,
+            "p95": 0.0241,
+            "max": 0.0242
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0684,
+            "median": 0.0766,
+            "mean": 0.0865,
+            "p95": 0.115,
+            "max": 0.1202
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0201,
+            "median": 0.0227,
+            "mean": 0.0268,
+            "p95": 0.0404,
+            "max": 0.0445
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0743,
+            "median": 0.0936,
+            "mean": 0.1009,
+            "p95": 0.1323,
+            "max": 0.1361
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 896
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 65536,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 4192,
+          "actual_evicted": 4224,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 4192,
+          "actual_evicted": 4224,
+          "stats_after": {
+            "candidates": 95,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16768,
+          "protected": 0,
+          "nodes": 129,
+          "leaves": 128,
+          "candidates": 128,
+          "requested": 4192,
+          "actual_evicted": 4224,
+          "stats_after": {
+            "candidates": 95,
+            "heap_len": 95,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 128,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 128
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 4224,
+        "sha1": "e3fb0babad49948d"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1878,
+            "median": 0.2294,
+            "mean": 0.2592,
+            "p95": 0.343,
+            "max": 0.3508,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0147,
+            "median": 0.0176,
+            "mean": 0.0261,
+            "p95": 0.0498,
+            "max": 0.0553
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0235,
+            "median": 0.0241,
+            "mean": 0.0247,
+            "p95": 0.0266,
+            "max": 0.0269
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2278,
+            "median": 0.2524,
+            "mean": 0.28,
+            "p95": 0.3692,
+            "max": 0.3927
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0184,
+            "median": 0.026,
+            "mean": 0.0264,
+            "p95": 0.0366,
+            "max": 0.0384
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2333,
+            "median": 0.2712,
+            "mean": 0.2687,
+            "p95": 0.2995,
+            "max": 0.3032
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 4224
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 262144,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 659,
+          "actual_evicted": 768,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 659,
+          "actual_evicted": 768,
+          "stats_after": {
+            "candidates": 506,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 659,
+          "actual_evicted": 768,
+          "stats_after": {
+            "candidates": 506,
+            "heap_len": 506,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 512,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 512
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 768,
+        "sha1": "63156f8c389b25ef"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2323,
+            "median": 0.3022,
+            "mean": 0.3388,
+            "p95": 0.4366,
+            "max": 0.439,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0679,
+            "median": 0.0839,
+            "mean": 0.0831,
+            "p95": 0.1014,
+            "max": 0.1051
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0784,
+            "median": 0.0818,
+            "mean": 0.0878,
+            "p95": 0.1083,
+            "max": 0.1145
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1754,
+            "median": 0.2666,
+            "mean": 0.2986,
+            "p95": 0.5035,
+            "max": 0.5598
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0715,
+            "median": 0.0867,
+            "mean": 0.0843,
+            "p95": 0.0907,
+            "max": 0.0907
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1333,
+            "median": 0.143,
+            "mean": 0.1986,
+            "p95": 0.2956,
+            "max": 0.2995
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 768
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 262144,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 3296,
+          "actual_evicted": 3328,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 3296,
+          "actual_evicted": 3328,
+          "stats_after": {
+            "candidates": 486,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 3296,
+          "actual_evicted": 3328,
+          "stats_after": {
+            "candidates": 486,
+            "heap_len": 486,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 512,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 512
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3328,
+        "sha1": "03bcbc5032ed57db"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3478,
+            "median": 0.3949,
+            "mean": 0.4114,
+            "p95": 0.5223,
+            "max": 0.5534,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0566,
+            "median": 0.0719,
+            "mean": 0.071,
+            "p95": 0.0865,
+            "max": 0.0898
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0814,
+            "median": 0.0858,
+            "mean": 0.092,
+            "p95": 0.1134,
+            "max": 0.119
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3051,
+            "median": 0.3379,
+            "mean": 0.3774,
+            "p95": 0.499,
+            "max": 0.5187
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0733,
+            "median": 0.0808,
+            "mean": 0.08,
+            "p95": 0.0854,
+            "max": 0.0861
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2579,
+            "median": 0.2964,
+            "mean": 0.3063,
+            "p95": 0.3911,
+            "max": 0.4135
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3328
+    },
+    {
+      "shape": "shared-tail",
+      "size_tokens": 262144,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 16480,
+          "actual_evicted": 16512,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 16480,
+          "actual_evicted": 16512,
+          "stats_after": {
+            "candidates": 383,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65920,
+          "protected": 0,
+          "nodes": 513,
+          "leaves": 512,
+          "candidates": 512,
+          "requested": 16480,
+          "actual_evicted": 16512,
+          "stats_after": {
+            "candidates": 383,
+            "heap_len": 383,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 512,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 512
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 16512,
+        "sha1": "8d7015eabe7293be"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.8557,
+            "median": 0.9109,
+            "mean": 0.9795,
+            "p95": 1.1522,
+            "max": 1.1721,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0583,
+            "median": 0.0612,
+            "mean": 0.0732,
+            "p95": 0.0961,
+            "max": 0.0984
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0767,
+            "median": 0.1031,
+            "mean": 0.0982,
+            "p95": 0.1159,
+            "max": 0.1167
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.695,
+            "median": 0.8551,
+            "mean": 0.8752,
+            "p95": 1.0588,
+            "max": 1.0887
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0681,
+            "median": 0.0761,
+            "mean": 0.0837,
+            "p95": 0.1134,
+            "max": 0.1213
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.8,
+            "median": 0.9169,
+            "mean": 0.9078,
+            "p95": 0.9853,
+            "max": 0.9974
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 16512
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 16384,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 163,
+          "actual_evicted": 1024,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 163,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 163,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 15,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 1024,
+        "sha1": "db0377dc7b668aa6"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0229,
+            "median": 0.0264,
+            "mean": 0.0406,
+            "p95": 0.0859,
+            "max": 0.0995,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0024,
+            "median": 0.0027,
+            "mean": 0.0068,
+            "p95": 0.0189,
+            "max": 0.0227
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0044,
+            "median": 0.0049,
+            "mean": 0.0051,
+            "p95": 0.0062,
+            "max": 0.0064
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0154,
+            "median": 0.0165,
+            "mean": 0.0204,
+            "p95": 0.031,
+            "max": 0.0335
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0027,
+            "median": 0.0029,
+            "mean": 0.0034,
+            "p95": 0.0051,
+            "max": 0.0056
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.016,
+            "median": 0.019,
+            "mean": 0.0182,
+            "p95": 0.0199,
+            "max": 0.02
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 1024
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 16384,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 15,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 1024,
+        "sha1": "db0377dc7b668aa6"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0184,
+            "median": 0.0187,
+            "mean": 0.0243,
+            "p95": 0.0408,
+            "max": 0.046,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0026,
+            "median": 0.0026,
+            "mean": 0.0037,
+            "p95": 0.0064,
+            "max": 0.0072
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0044,
+            "median": 0.0046,
+            "mean": 0.0048,
+            "p95": 0.0058,
+            "max": 0.006
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0153,
+            "median": 0.016,
+            "mean": 0.02,
+            "p95": 0.0317,
+            "max": 0.0352
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0025,
+            "median": 0.0026,
+            "mean": 0.0027,
+            "p95": 0.003,
+            "max": 0.0031
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0152,
+            "median": 0.016,
+            "mean": 0.0167,
+            "p95": 0.0196,
+            "max": 0.0205
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 1024
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 16384,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 12,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 16,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 12,
+            "heap_len": 12,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 4096,
+        "sha1": "66f49f9d07929405"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0334,
+            "median": 0.0345,
+            "mean": 0.0427,
+            "p95": 0.0635,
+            "max": 0.0686,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0026,
+            "median": 0.0038,
+            "mean": 0.0038,
+            "p95": 0.0053,
+            "max": 0.0056
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0044,
+            "median": 0.0045,
+            "mean": 0.0048,
+            "p95": 0.0057,
+            "max": 0.006
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0315,
+            "median": 0.0321,
+            "mean": 0.0349,
+            "p95": 0.0416,
+            "max": 0.043
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0027,
+            "median": 0.003,
+            "mean": 0.0032,
+            "p95": 0.0043,
+            "max": 0.0046
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0343,
+            "median": 0.0345,
+            "mean": 0.0368,
+            "p95": 0.042,
+            "max": 0.0431
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 4096
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 65536,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 655,
+          "actual_evicted": 1024,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 655,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 63,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 655,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 63,
+            "heap_len": 63,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 1024,
+        "sha1": "db0377dc7b668aa6"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0333,
+            "median": 0.0709,
+            "mean": 0.0608,
+            "p95": 0.075,
+            "max": 0.0759,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0099,
+            "median": 0.013,
+            "mean": 0.0147,
+            "p95": 0.0203,
+            "max": 0.0207
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0119,
+            "median": 0.0129,
+            "mean": 0.0138,
+            "p95": 0.0172,
+            "max": 0.0181
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.027,
+            "median": 0.04,
+            "mean": 0.0464,
+            "p95": 0.0682,
+            "max": 0.0702
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0128,
+            "median": 0.015,
+            "mean": 0.0176,
+            "p95": 0.0247,
+            "max": 0.0253
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.036,
+            "median": 0.0443,
+            "mean": 0.0493,
+            "p95": 0.0712,
+            "max": 0.0762
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 1024
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 65536,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 3276,
+          "actual_evicted": 4096,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 3276,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 60,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 3276,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 60,
+            "heap_len": 60,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 4096,
+        "sha1": "66f49f9d07929405"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0783,
+            "median": 0.0938,
+            "mean": 0.092,
+            "p95": 0.1023,
+            "max": 0.1033,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0165,
+            "median": 0.0194,
+            "mean": 0.02,
+            "p95": 0.0251,
+            "max": 0.0264
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.012,
+            "median": 0.0126,
+            "mean": 0.0141,
+            "p95": 0.0168,
+            "max": 0.017
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0433,
+            "median": 0.06,
+            "mean": 0.0703,
+            "p95": 0.0992,
+            "max": 0.1012
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0127,
+            "median": 0.0186,
+            "mean": 0.0218,
+            "p95": 0.0358,
+            "max": 0.0396
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0515,
+            "median": 0.0979,
+            "mean": 0.1148,
+            "p95": 0.2043,
+            "max": 0.2241
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 4096
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 65536,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {
+            "candidates": 48,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {
+            "candidates": 48,
+            "heap_len": 48,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 16384,
+        "sha1": "6cc0f756555f19ed"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0969,
+            "median": 0.1315,
+            "mean": 0.1542,
+            "p95": 0.2732,
+            "max": 0.3076,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0079,
+            "median": 0.0112,
+            "mean": 0.0159,
+            "p95": 0.0308,
+            "max": 0.034
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0122,
+            "median": 0.0123,
+            "mean": 0.0144,
+            "p95": 0.0184,
+            "max": 0.0189
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0913,
+            "median": 0.1205,
+            "mean": 0.114,
+            "p95": 0.1337,
+            "max": 0.1363
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0083,
+            "median": 0.0124,
+            "mean": 0.0148,
+            "p95": 0.0281,
+            "max": 0.032
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0978,
+            "median": 0.1017,
+            "mean": 0.1143,
+            "p95": 0.1358,
+            "max": 0.1361
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 16384
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 262144,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 2621,
+          "actual_evicted": 3072,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 2621,
+          "actual_evicted": 3072,
+          "stats_after": {
+            "candidates": 253,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 2621,
+          "actual_evicted": 3072,
+          "stats_after": {
+            "candidates": 253,
+            "heap_len": 253,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 256,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 256
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3072,
+        "sha1": "b7956c8e7392ac74"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1212,
+            "median": 0.2428,
+            "mean": 0.2384,
+            "p95": 0.3666,
+            "max": 0.3882,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0349,
+            "median": 0.058,
+            "mean": 0.055,
+            "p95": 0.0708,
+            "max": 0.0718
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0412,
+            "median": 0.056,
+            "mean": 0.0704,
+            "p95": 0.1254,
+            "max": 0.1416
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0983,
+            "median": 0.132,
+            "mean": 0.2079,
+            "p95": 0.3479,
+            "max": 0.3505
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0416,
+            "median": 0.0642,
+            "mean": 0.07,
+            "p95": 0.1021,
+            "max": 0.1065
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0719,
+            "median": 0.2069,
+            "mean": 0.1869,
+            "p95": 0.2538,
+            "max": 0.2615
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3072
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 262144,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 13107,
+          "actual_evicted": 13312,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 13107,
+          "actual_evicted": 13312,
+          "stats_after": {
+            "candidates": 243,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 13107,
+          "actual_evicted": 13312,
+          "stats_after": {
+            "candidates": 243,
+            "heap_len": 243,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 256,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 256
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 13312,
+        "sha1": "2aa002820d8072b4"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2131,
+            "median": 0.3824,
+            "mean": 0.3627,
+            "p95": 0.4941,
+            "max": 0.5006,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0264,
+            "median": 0.041,
+            "mean": 0.0435,
+            "p95": 0.0581,
+            "max": 0.0601
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0565,
+            "median": 0.0641,
+            "mean": 0.0636,
+            "p95": 0.0686,
+            "max": 0.0689
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2593,
+            "median": 0.4261,
+            "mean": 0.4068,
+            "p95": 0.5019,
+            "max": 0.5158
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0463,
+            "median": 0.049,
+            "mean": 0.0508,
+            "p95": 0.056,
+            "max": 0.0568
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3253,
+            "median": 0.4125,
+            "mean": 0.3993,
+            "p95": 0.4515,
+            "max": 0.4518
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 13312
+    },
+    {
+      "shape": "no-shared",
+      "size_tokens": 262144,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 65536,
+          "actual_evicted": 65536,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 65536,
+          "actual_evicted": 65536,
+          "stats_after": {
+            "candidates": 192,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 262144,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 256,
+          "candidates": 256,
+          "requested": 65536,
+          "actual_evicted": 65536,
+          "stats_after": {
+            "candidates": 192,
+            "heap_len": 192,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 256,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 256
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 65536,
+        "sha1": "f6876a10c98c8e9a"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.5187,
+            "median": 0.6553,
+            "mean": 0.6399,
+            "p95": 0.7419,
+            "max": 0.7574,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0288,
+            "median": 0.0312,
+            "mean": 0.0557,
+            "p95": 0.1001,
+            "max": 0.1038
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0338,
+            "median": 0.0683,
+            "mean": 0.0591,
+            "p95": 0.0813,
+            "max": 0.0829
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.4938,
+            "median": 0.5404,
+            "mean": 0.5678,
+            "p95": 0.6877,
+            "max": 0.7099
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0267,
+            "median": 0.0447,
+            "mean": 0.047,
+            "p95": 0.0629,
+            "max": 0.0639
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.5297,
+            "median": 0.5675,
+            "mean": 0.5985,
+            "p95": 0.726,
+            "max": 0.7637
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 65536
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 16384,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 152,
+          "actual_evicted": 3712,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 152,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 3,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 152,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 3,
+            "heap_len": 3,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 4,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 4
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3712,
+        "sha1": "da54d64fb3ad2b29"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0127,
+            "median": 0.0132,
+            "mean": 0.0201,
+            "p95": 0.0412,
+            "max": 0.0481,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0012,
+            "mean": 0.0061,
+            "p95": 0.0208,
+            "max": 0.0257
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0024,
+            "median": 0.0026,
+            "mean": 0.0032,
+            "p95": 0.0051,
+            "max": 0.0058
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0122,
+            "median": 0.0128,
+            "mean": 0.0158,
+            "p95": 0.0243,
+            "max": 0.0266
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0012,
+            "mean": 0.0013,
+            "p95": 0.0015,
+            "max": 0.0015
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0147,
+            "median": 0.0165,
+            "mean": 0.0204,
+            "p95": 0.0302,
+            "max": 0.0318
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3712
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 16384,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 761,
+          "actual_evicted": 3712,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 761,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 3,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 761,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 3,
+            "heap_len": 3,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 4,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 4
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3712,
+        "sha1": "da54d64fb3ad2b29"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0115,
+            "median": 0.0122,
+            "mean": 0.0125,
+            "p95": 0.0136,
+            "max": 0.0139,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0011,
+            "mean": 0.0011,
+            "p95": 0.0012,
+            "max": 0.0012
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0022,
+            "median": 0.0023,
+            "mean": 0.0023,
+            "p95": 0.0024,
+            "max": 0.0024
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0126,
+            "median": 0.0127,
+            "mean": 0.0128,
+            "p95": 0.013,
+            "max": 0.013
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0011,
+            "mean": 0.0012,
+            "p95": 0.0012,
+            "max": 0.0012
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0134,
+            "median": 0.0149,
+            "mean": 0.0214,
+            "p95": 0.0353,
+            "max": 0.0374
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3712
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 16384,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 3808,
+          "actual_evicted": 7424,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 3808,
+          "actual_evicted": 7424,
+          "stats_after": {
+            "candidates": 2,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 15232,
+          "protected": 0,
+          "nodes": 5,
+          "leaves": 4,
+          "candidates": 4,
+          "requested": 3808,
+          "actual_evicted": 7424,
+          "stats_after": {
+            "candidates": 2,
+            "heap_len": 2,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 4,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 4
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 7424,
+        "sha1": "9c00e3c855ffdf04"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0163,
+            "median": 0.0213,
+            "mean": 0.0203,
+            "p95": 0.0226,
+            "max": 0.0228,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0012,
+            "mean": 0.0028,
+            "p95": 0.0075,
+            "max": 0.009
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0023,
+            "median": 0.0028,
+            "mean": 0.0027,
+            "p95": 0.0029,
+            "max": 0.0029
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0186,
+            "median": 0.0202,
+            "mean": 0.0204,
+            "p95": 0.0221,
+            "max": 0.0224
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0012,
+            "mean": 0.0012,
+            "p95": 0.0014,
+            "max": 0.0014
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0214,
+            "median": 0.0243,
+            "mean": 0.0267,
+            "p95": 0.0374,
+            "max": 0.0405
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 7424
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 65536,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 597,
+          "actual_evicted": 3712,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 597,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 597,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 15,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3712,
+        "sha1": "da54d64fb3ad2b29"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0179,
+            "median": 0.0189,
+            "mean": 0.0189,
+            "p95": 0.02,
+            "max": 0.0203,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0024,
+            "median": 0.0025,
+            "mean": 0.0026,
+            "p95": 0.0029,
+            "max": 0.003
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0043,
+            "median": 0.0046,
+            "mean": 0.0046,
+            "p95": 0.0049,
+            "max": 0.0049
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0164,
+            "median": 0.0171,
+            "mean": 0.0184,
+            "p95": 0.0219,
+            "max": 0.0226
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0025,
+            "median": 0.0031,
+            "mean": 0.0047,
+            "p95": 0.0084,
+            "max": 0.009
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0165,
+            "median": 0.017,
+            "mean": 0.0188,
+            "p95": 0.0237,
+            "max": 0.0249
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3712
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 65536,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 2988,
+          "actual_evicted": 3712,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 2988,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 2988,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 15,
+            "heap_len": 15,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3712,
+        "sha1": "da54d64fb3ad2b29"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0177,
+            "median": 0.0191,
+            "mean": 0.0192,
+            "p95": 0.0217,
+            "max": 0.0223,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0023,
+            "median": 0.0025,
+            "mean": 0.0057,
+            "p95": 0.0154,
+            "max": 0.0185
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0042,
+            "median": 0.0044,
+            "mean": 0.0044,
+            "p95": 0.0047,
+            "max": 0.0048
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0167,
+            "median": 0.0169,
+            "mean": 0.0174,
+            "p95": 0.0183,
+            "max": 0.0183
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0027,
+            "median": 0.0027,
+            "mean": 0.0031,
+            "p95": 0.0041,
+            "max": 0.0044
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.017,
+            "median": 0.0173,
+            "mean": 0.0174,
+            "p95": 0.0178,
+            "max": 0.0179
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3712
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 65536,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 14944,
+          "actual_evicted": 18560,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 14944,
+          "actual_evicted": 18560,
+          "stats_after": {
+            "candidates": 11,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 59776,
+          "protected": 0,
+          "nodes": 17,
+          "leaves": 16,
+          "candidates": 16,
+          "requested": 14944,
+          "actual_evicted": 18560,
+          "stats_after": {
+            "candidates": 11,
+            "heap_len": 11,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 16,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 16
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 18560,
+        "sha1": "8cfd81869fca9a48"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0372,
+            "median": 0.0423,
+            "mean": 0.0413,
+            "p95": 0.0448,
+            "max": 0.0449,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0023,
+            "median": 0.0025,
+            "mean": 0.0034,
+            "p95": 0.006,
+            "max": 0.0068
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0043,
+            "median": 0.0046,
+            "mean": 0.0048,
+            "p95": 0.0057,
+            "max": 0.006
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.035,
+            "median": 0.0371,
+            "mean": 0.0368,
+            "p95": 0.0385,
+            "max": 0.0388
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0025,
+            "median": 0.0026,
+            "mean": 0.0027,
+            "p95": 0.0029,
+            "max": 0.0029
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0385,
+            "median": 0.0392,
+            "mean": 0.0394,
+            "p95": 0.0406,
+            "max": 0.0409
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 18560
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 262144,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 2379,
+          "actual_evicted": 3712,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 2379,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 63,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 2379,
+          "actual_evicted": 3712,
+          "stats_after": {
+            "candidates": 63,
+            "heap_len": 63,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3712,
+        "sha1": "da54d64fb3ad2b29"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0277,
+            "median": 0.028,
+            "mean": 0.0305,
+            "p95": 0.0372,
+            "max": 0.0391,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0068,
+            "median": 0.0111,
+            "mean": 0.0122,
+            "p95": 0.019,
+            "max": 0.0196
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0106,
+            "median": 0.011,
+            "mean": 0.0109,
+            "p95": 0.0112,
+            "max": 0.0112
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.021,
+            "median": 0.0222,
+            "mean": 0.0219,
+            "p95": 0.0229,
+            "max": 0.023
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0072,
+            "median": 0.0076,
+            "mean": 0.0095,
+            "p95": 0.0151,
+            "max": 0.0167
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0185,
+            "median": 0.0188,
+            "mean": 0.0191,
+            "p95": 0.0201,
+            "max": 0.0203
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3712
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 262144,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 11897,
+          "actual_evicted": 14848,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 11897,
+          "actual_evicted": 14848,
+          "stats_after": {
+            "candidates": 60,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 11897,
+          "actual_evicted": 14848,
+          "stats_after": {
+            "candidates": 60,
+            "heap_len": 60,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 14848,
+        "sha1": "f3f2d57bcb704562"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0624,
+            "median": 0.0652,
+            "mean": 0.0679,
+            "p95": 0.0748,
+            "max": 0.0748,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0071,
+            "median": 0.0072,
+            "mean": 0.009,
+            "p95": 0.0141,
+            "max": 0.0157
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0106,
+            "median": 0.0111,
+            "mean": 0.0111,
+            "p95": 0.0115,
+            "max": 0.0115
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0388,
+            "median": 0.0559,
+            "mean": 0.053,
+            "p95": 0.0647,
+            "max": 0.0653
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.008,
+            "median": 0.0085,
+            "mean": 0.0092,
+            "p95": 0.011,
+            "max": 0.0112
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0433,
+            "median": 0.0653,
+            "mean": 0.0633,
+            "p95": 0.0815,
+            "max": 0.0855
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 14848
+    },
+    {
+      "shape": "long-tail",
+      "size_tokens": 262144,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 59488,
+          "actual_evicted": 63104,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 59488,
+          "actual_evicted": 63104,
+          "stats_after": {
+            "candidates": 47,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 237952,
+          "protected": 0,
+          "nodes": 65,
+          "leaves": 64,
+          "candidates": 64,
+          "requested": 59488,
+          "actual_evicted": 63104,
+          "stats_after": {
+            "candidates": 47,
+            "heap_len": 47,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 64,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 64
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 63104,
+        "sha1": "421a93af5139a436"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1377,
+            "median": 0.1768,
+            "mean": 0.167,
+            "p95": 0.1865,
+            "max": 0.1866,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.007,
+            "median": 0.013,
+            "mean": 0.0134,
+            "p95": 0.0235,
+            "max": 0.0259
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0111,
+            "median": 0.0116,
+            "mean": 0.0117,
+            "p95": 0.0123,
+            "max": 0.0124
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1213,
+            "median": 0.1877,
+            "mean": 0.1806,
+            "p95": 0.2204,
+            "max": 0.2273
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.008,
+            "median": 0.0116,
+            "mean": 0.0132,
+            "p95": 0.0212,
+            "max": 0.0231
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1285,
+            "median": 0.198,
+            "mean": 0.1855,
+            "p95": 0.2141,
+            "max": 0.2158
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 63104
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 16384,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 163,
+          "actual_evicted": 256,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 163,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 163,
+          "actual_evicted": 256,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 191,
+            "refreshes": 126,
+            "stale_pops": 189,
+            "compactions": 0,
+            "max_heap_len": 190
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 256,
+        "sha1": "96e0774cbef3733b"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0719,
+            "median": 0.1513,
+            "mean": 0.1725,
+            "p95": 0.3314,
+            "max": 0.3719,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0013,
+            "median": 0.0016,
+            "mean": 0.002,
+            "p95": 0.003,
+            "max": 0.0032
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0137,
+            "median": 0.0198,
+            "mean": 0.021,
+            "p95": 0.03,
+            "max": 0.0309
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0617,
+            "median": 0.118,
+            "mean": 0.1393,
+            "p95": 0.2545,
+            "max": 0.2861
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0019,
+            "median": 0.0171,
+            "mean": 0.0144,
+            "p95": 0.0275,
+            "max": 0.0287
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1637,
+            "median": 0.2418,
+            "mean": 0.2605,
+            "p95": 0.3685,
+            "max": 0.3952
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 1.0,
+              "median": 1.0,
+              "mean": 1.0,
+              "p95": 1.0,
+              "max": 1.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 189.0,
+              "median": 189.0,
+              "mean": 189.0,
+              "p95": 189.0,
+              "max": 189.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 256
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 16384,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 819,
+          "actual_evicted": 1024,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 194,
+            "refreshes": 126,
+            "stale_pops": 189,
+            "compactions": 0,
+            "max_heap_len": 190
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 1024,
+        "sha1": "bbb3afcfef67aeae"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.194,
+            "median": 0.2553,
+            "mean": 0.2653,
+            "p95": 0.3548,
+            "max": 0.3763,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0014,
+            "median": 0.0019,
+            "mean": 0.0035,
+            "p95": 0.0072,
+            "max": 0.0078
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0292,
+            "median": 0.0307,
+            "mean": 0.0382,
+            "p95": 0.0611,
+            "max": 0.0678
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1903,
+            "median": 0.2165,
+            "mean": 0.224,
+            "p95": 0.2615,
+            "max": 0.2676
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0049,
+            "median": 0.0173,
+            "mean": 0.0157,
+            "p95": 0.0259,
+            "max": 0.0274
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2864,
+            "median": 0.3202,
+            "mean": 0.3551,
+            "p95": 0.4635,
+            "max": 0.4864
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 4.0,
+              "median": 4.0,
+              "mean": 4.0,
+              "p95": 4.0,
+              "max": 4.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 189.0,
+              "median": 189.0,
+              "mean": 189.0,
+              "p95": 189.0,
+              "max": 189.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 1024
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 16384,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 16384,
+          "protected": 0,
+          "nodes": 64,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 4096,
+          "actual_evicted": 4096,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 206,
+            "refreshes": 126,
+            "stale_pops": 189,
+            "compactions": 0,
+            "max_heap_len": 190
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 4096,
+        "sha1": "1c1c7f5fc397750a"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2618,
+            "median": 0.3407,
+            "mean": 0.3717,
+            "p95": 0.5104,
+            "max": 0.5207,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0016,
+            "median": 0.0017,
+            "mean": 0.0029,
+            "p95": 0.0063,
+            "max": 0.0075
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.021,
+            "median": 0.0276,
+            "mean": 0.0312,
+            "p95": 0.0453,
+            "max": 0.048
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2234,
+            "median": 0.2702,
+            "mean": 0.3185,
+            "p95": 0.4972,
+            "max": 0.5457
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0027,
+            "median": 0.0186,
+            "mean": 0.0245,
+            "p95": 0.0579,
+            "max": 0.067
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3336,
+            "median": 0.5003,
+            "mean": 0.486,
+            "p95": 0.657,
+            "max": 0.6856
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 16.0,
+              "median": 16.0,
+              "mean": 16.0,
+              "p95": 16.0,
+              "max": 16.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 189.0,
+              "median": 189.0,
+              "mean": 189.0,
+              "p95": 189.0,
+              "max": 189.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 4096
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 65536,
+      "fraction": 0.01,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 655,
+          "actual_evicted": 768,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 655,
+          "actual_evicted": 768,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 655,
+          "actual_evicted": 768,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 769,
+            "refreshes": 510,
+            "stale_pops": 765,
+            "compactions": 0,
+            "max_heap_len": 766
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 768,
+        "sha1": "90db9e206425c4bb"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1135,
+            "median": 0.2387,
+            "mean": 0.3026,
+            "p95": 0.5546,
+            "max": 0.5943,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0015,
+            "median": 0.0021,
+            "mean": 0.0086,
+            "p95": 0.0284,
+            "max": 0.0347
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0483,
+            "median": 0.0769,
+            "mean": 0.1148,
+            "p95": 0.2559,
+            "max": 0.297
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1407,
+            "median": 0.1908,
+            "mean": 0.2597,
+            "p95": 0.4359,
+            "max": 0.4515
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0051,
+            "median": 0.0132,
+            "mean": 0.012,
+            "p95": 0.0196,
+            "max": 0.0205
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.4053,
+            "median": 0.5786,
+            "mean": 0.5722,
+            "p95": 0.6879,
+            "max": 0.7039
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 3.0,
+              "median": 3.0,
+              "mean": 3.0,
+              "p95": 3.0,
+              "max": 3.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 765.0,
+              "median": 765.0,
+              "mean": 765.0,
+              "p95": 765.0,
+              "max": 765.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 768
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 65536,
+      "fraction": 0.05,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 3276,
+          "actual_evicted": 3328,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 3276,
+          "actual_evicted": 3328,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 3276,
+          "actual_evicted": 3328,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 779,
+            "refreshes": 510,
+            "stale_pops": 765,
+            "compactions": 0,
+            "max_heap_len": 766
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 3328,
+        "sha1": "81b79ea7134f32de"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3693,
+            "median": 0.5025,
+            "mean": 0.5203,
+            "p95": 0.6904,
+            "max": 0.7342,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0017,
+            "median": 0.0141,
+            "mean": 0.0125,
+            "p95": 0.026,
+            "max": 0.0284
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.047,
+            "median": 0.059,
+            "mean": 0.0602,
+            "p95": 0.0691,
+            "max": 0.0698
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.4078,
+            "median": 0.4513,
+            "mean": 0.4535,
+            "p95": 0.499,
+            "max": 0.5099
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.004,
+            "median": 0.0064,
+            "mean": 0.0093,
+            "p95": 0.0163,
+            "max": 0.0169
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.6772,
+            "median": 0.8061,
+            "mean": 0.8106,
+            "p95": 0.9199,
+            "max": 0.944
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 13.0,
+              "median": 13.0,
+              "mean": 13.0,
+              "p95": 13.0,
+              "max": 13.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 765.0,
+              "median": 765.0,
+              "mean": 765.0,
+              "p95": 765.0,
+              "max": 765.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 3328
+    },
+    {
+      "shape": "chain",
+      "size_tokens": 65536,
+      "fraction": 0.25,
+      "initial": {
+        "orig": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {}
+        },
+        "set": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "evictable": 65536,
+          "protected": 0,
+          "nodes": 256,
+          "leaves": 1,
+          "candidates": 1,
+          "requested": 16384,
+          "actual_evicted": 16384,
+          "stats_after": {
+            "candidates": 1,
+            "heap_len": 1,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 830,
+            "refreshes": 510,
+            "stale_pops": 765,
+            "compactions": 0,
+            "max_heap_len": 766
+          }
+        }
+      },
+      "evicted_digest": {
+        "count": 16384,
+        "sha1": "815533123679acc6"
+      },
+      "consistent": true,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3445,
+            "median": 0.5936,
+            "mean": 0.5758,
+            "p95": 0.7207,
+            "max": 0.7289,
+            "note": "完整 evict（内部重新 collect + heapify）"
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0015,
+            "median": 0.0022,
+            "mean": 0.0077,
+            "p95": 0.0235,
+            "max": 0.0281
+          },
+          "collect_ms": {
+            "count": 5,
+            "min": 0.0571,
+            "median": 0.0685,
+            "mean": 0.0715,
+            "p95": 0.0905,
+            "max": 0.0939
+          }
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3341,
+            "median": 0.4971,
+            "mean": 0.5437,
+            "p95": 0.7116,
+            "max": 0.7211
+          },
+          "heapify_ms": {
+            "count": 5,
+            "min": 0.0023,
+            "median": 0.0029,
+            "mean": 0.0055,
+            "p95": 0.0134,
+            "max": 0.0158
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.6652,
+            "median": 0.9524,
+            "mean": 0.9737,
+            "p95": 1.252,
+            "max": 1.2887
+          },
+          "per_evict": {
+            "pushes": {
+              "count": 5,
+              "min": 64.0,
+              "median": 64.0,
+              "mean": 64.0,
+              "p95": 64.0,
+              "max": 64.0
+            },
+            "refreshes": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "stale_pops": {
+              "count": 5,
+              "min": 765.0,
+              "median": 765.0,
+              "mean": 765.0,
+              "p95": 765.0,
+              "max": 765.0
+            },
+            "compactions": {
+              "count": 5,
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            }
+          }
+        }
+      },
+      "actual_evicted_tokens": 16384
+    }
+  ],
+  "frequency": [
+    {
+      "size_tokens": 65536,
+      "batch_tokens": 128,
+      "calls": 20,
+      "impls": {
+        "orig": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.033,
+            "median": 0.038,
+            "mean": 0.0493,
+            "p95": 0.0937,
+            "max": 0.1902
+          },
+          "total_ms_mean_per_trial": 0.987
+        },
+        "set": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0198,
+            "median": 0.0227,
+            "mean": 0.0306,
+            "p95": 0.0473,
+            "max": 0.2418
+          },
+          "total_ms_mean_per_trial": 0.612
+        },
+        "heap": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0088,
+            "median": 0.0096,
+            "mean": 0.0158,
+            "p95": 0.0259,
+            "max": 0.1493
+          },
+          "total_ms_mean_per_trial": 0.317
+        }
+      }
+    },
+    {
+      "size_tokens": 65536,
+      "batch_tokens": 512,
+      "calls": 20,
+      "impls": {
+        "orig": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0338,
+            "median": 0.0472,
+            "mean": 0.0582,
+            "p95": 0.1078,
+            "max": 0.2669
+          },
+          "total_ms_mean_per_trial": 1.163
+        },
+        "set": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0285,
+            "median": 0.0345,
+            "mean": 0.0473,
+            "p95": 0.1057,
+            "max": 0.3958
+          },
+          "total_ms_mean_per_trial": 0.946
+        },
+        "heap": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0226,
+            "median": 0.0243,
+            "mean": 0.0275,
+            "p95": 0.036,
+            "max": 0.0996
+          },
+          "total_ms_mean_per_trial": 0.551
+        }
+      }
+    },
+    {
+      "size_tokens": 262144,
+      "batch_tokens": 128,
+      "calls": 20,
+      "impls": {
+        "orig": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.1165,
+            "median": 0.1207,
+            "mean": 0.1612,
+            "p95": 0.3896,
+            "max": 0.7855
+          },
+          "total_ms_mean_per_trial": 3.224
+        },
+        "set": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0599,
+            "median": 0.0646,
+            "mean": 0.0767,
+            "p95": 0.089,
+            "max": 0.3754
+          },
+          "total_ms_mean_per_trial": 1.533
+        },
+        "heap": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0094,
+            "median": 0.0111,
+            "mean": 0.0363,
+            "p95": 0.1221,
+            "max": 0.4644
+          },
+          "total_ms_mean_per_trial": 0.725
+        }
+      }
+    },
+    {
+      "size_tokens": 262144,
+      "batch_tokens": 512,
+      "calls": 20,
+      "impls": {
+        "orig": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.1195,
+            "median": 0.1312,
+            "mean": 0.1457,
+            "p95": 0.1769,
+            "max": 0.4698
+          },
+          "total_ms_mean_per_trial": 2.915
+        },
+        "set": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0657,
+            "median": 0.08,
+            "mean": 0.0998,
+            "p95": 0.1395,
+            "max": 0.582
+          },
+          "total_ms_mean_per_trial": 1.996
+        },
+        "heap": {
+          "per_call_ms": {
+            "count": 100,
+            "min": 0.0249,
+            "median": 0.0283,
+            "mean": 0.0439,
+            "p95": 0.0674,
+            "max": 0.3858
+          },
+          "total_ms_mean_per_trial": 0.879
+        }
+      }
+    }
+  ],
+  "pressure": [
+    {
+      "lock_fraction": 0.0,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.329,
+            "median": 0.4024,
+            "mean": 0.4141,
+            "p95": 0.4737,
+            "max": 0.4756
+          },
+          "evictable": 16768,
+          "protected": 0,
+          "allowed_tokens": 16768,
+          "requested_tokens": 4192,
+          "actual_evicted": 4224,
+          "candidates": 95
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2743,
+            "median": 0.3167,
+            "mean": 0.3272,
+            "p95": 0.4031,
+            "max": 0.4208
+          },
+          "evictable": 16768,
+          "protected": 0,
+          "allowed_tokens": 16768,
+          "requested_tokens": 4192,
+          "actual_evicted": 4224,
+          "candidates": 95
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.3288,
+            "median": 0.3698,
+            "mean": 0.4457,
+            "p95": 0.7059,
+            "max": 0.7872
+          },
+          "evictable": 16768,
+          "protected": 0,
+          "allowed_tokens": 16768,
+          "requested_tokens": 4192,
+          "actual_evicted": 4224,
+          "candidates": 95
+        }
+      },
+      "consistent": true
+    },
+    {
+      "lock_fraction": 0.25,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2597,
+            "median": 0.3245,
+            "mean": 0.3642,
+            "p95": 0.5265,
+            "max": 0.5687
+          },
+          "evictable": 12288,
+          "protected": 4480,
+          "allowed_tokens": 12288,
+          "requested_tokens": 3072,
+          "actual_evicted": 3072,
+          "candidates": 72
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2718,
+            "median": 0.2969,
+            "mean": 0.4158,
+            "p95": 0.7819,
+            "max": 0.8972
+          },
+          "evictable": 12288,
+          "protected": 4480,
+          "allowed_tokens": 12288,
+          "requested_tokens": 3072,
+          "actual_evicted": 3072,
+          "candidates": 72
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.31,
+            "median": 0.4356,
+            "mean": 0.4631,
+            "p95": 0.6158,
+            "max": 0.6347
+          },
+          "evictable": 12288,
+          "protected": 4480,
+          "allowed_tokens": 12288,
+          "requested_tokens": 3072,
+          "actual_evicted": 3072,
+          "candidates": 72
+        }
+      },
+      "consistent": true
+    },
+    {
+      "lock_fraction": 0.5,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2232,
+            "median": 0.3163,
+            "mean": 0.3254,
+            "p95": 0.4117,
+            "max": 0.4265
+          },
+          "evictable": 8192,
+          "protected": 8576,
+          "allowed_tokens": 8192,
+          "requested_tokens": 2048,
+          "actual_evicted": 2048,
+          "candidates": 48
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1955,
+            "median": 0.3046,
+            "mean": 0.298,
+            "p95": 0.3788,
+            "max": 0.3937
+          },
+          "evictable": 8192,
+          "protected": 8576,
+          "allowed_tokens": 8192,
+          "requested_tokens": 2048,
+          "actual_evicted": 2048,
+          "candidates": 48
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2814,
+            "median": 0.32,
+            "mean": 0.3254,
+            "p95": 0.3723,
+            "max": 0.3788
+          },
+          "evictable": 8192,
+          "protected": 8576,
+          "allowed_tokens": 8192,
+          "requested_tokens": 2048,
+          "actual_evicted": 2048,
+          "candidates": 48
+        }
+      },
+      "consistent": true
+    },
+    {
+      "lock_fraction": 0.75,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2495,
+            "median": 0.3285,
+            "mean": 0.3813,
+            "p95": 0.5907,
+            "max": 0.6248
+          },
+          "evictable": 4096,
+          "protected": 12672,
+          "allowed_tokens": 4096,
+          "requested_tokens": 1024,
+          "actual_evicted": 1024,
+          "candidates": 24
+        },
+        "set": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0658,
+            "median": 0.1109,
+            "mean": 0.1445,
+            "p95": 0.3056,
+            "max": 0.3502
+          },
+          "evictable": 4096,
+          "protected": 12672,
+          "allowed_tokens": 4096,
+          "requested_tokens": 1024,
+          "actual_evicted": 1024,
+          "candidates": 24
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1288,
+            "median": 0.1424,
+            "mean": 0.1537,
+            "p95": 0.1878,
+            "max": 0.1927
+          },
+          "evictable": 4096,
+          "protected": 12672,
+          "allowed_tokens": 4096,
+          "requested_tokens": 1024,
+          "actual_evicted": 1024,
+          "candidates": 24
+        }
+      },
+      "consistent": true
+    }
+  ],
+  "access": [
+    {
+      "pattern": "none",
+      "size_tokens": 65536,
+      "impls": {
+        "orig": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.0011,
+            "median": 0.0018,
+            "mean": 0.0017,
+            "p95": 0.0019,
+            "max": 0.002
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1159,
+            "median": 0.1459,
+            "mean": 0.1457,
+            "p95": 0.1708,
+            "max": 0.1729
+          },
+          "access_calls": 0,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.001,
+            "median": 0.001,
+            "mean": 0.0011,
+            "p95": 0.0011,
+            "max": 0.0012
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.071,
+            "median": 0.0746,
+            "mean": 0.074,
+            "p95": 0.0765,
+            "max": 0.0765
+          },
+          "access_calls": 0,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.0009,
+            "median": 0.001,
+            "mean": 0.001,
+            "p95": 0.0011,
+            "max": 0.0011
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0555,
+            "median": 0.0709,
+            "mean": 0.0702,
+            "p95": 0.0782,
+            "max": 0.0788
+          },
+          "access_calls": 0,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 121,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 128,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 128
+          }
+        }
+      },
+      "consistent": true
+    },
+    {
+      "pattern": "all_sequential",
+      "size_tokens": 65536,
+      "impls": {
+        "orig": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.6315,
+            "median": 2.6635,
+            "mean": 3.0085,
+            "p95": 3.5493,
+            "max": 3.5505
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1356,
+            "median": 0.1503,
+            "mean": 0.1619,
+            "p95": 0.1989,
+            "max": 0.205
+          },
+          "access_calls": 128,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.6316,
+            "median": 2.9341,
+            "mean": 2.9572,
+            "p95": 3.1782,
+            "max": 3.1912
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1508,
+            "median": 0.177,
+            "mean": 0.1931,
+            "p95": 0.2685,
+            "max": 0.2883
+          },
+          "access_calls": 128,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.8472,
+            "median": 3.4725,
+            "mean": 3.8774,
+            "p95": 5.5731,
+            "max": 5.9113
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.2051,
+            "median": 0.2717,
+            "mean": 0.268,
+            "p95": 0.3267,
+            "max": 0.3392
+          },
+          "access_calls": 128,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 121,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 256,
+            "refreshes": 128,
+            "stale_pops": 128,
+            "compactions": 0,
+            "max_heap_len": 256
+          }
+        }
+      },
+      "consistent": true
+    },
+    {
+      "pattern": "random25",
+      "size_tokens": 65536,
+      "impls": {
+        "orig": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.8556,
+            "median": 0.9634,
+            "mean": 1.0443,
+            "p95": 1.2571,
+            "max": 1.2717
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1851,
+            "median": 0.2592,
+            "mean": 0.2585,
+            "p95": 0.3258,
+            "max": 0.3402
+          },
+          "access_calls": 32,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.8874,
+            "median": 0.9464,
+            "mean": 0.9621,
+            "p95": 1.0735,
+            "max": 1.1052
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1294,
+            "median": 0.1972,
+            "mean": 0.2134,
+            "p95": 0.2841,
+            "max": 0.2894
+          },
+          "access_calls": 32,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "access_ms": {
+            "count": 5,
+            "min": 0.904,
+            "median": 0.9496,
+            "mean": 1.1641,
+            "p95": 1.5442,
+            "max": 1.5673
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0992,
+            "median": 0.1169,
+            "mean": 0.126,
+            "p95": 0.1573,
+            "max": 0.1613
+          },
+          "access_calls": 32,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 146,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 160,
+            "refreshes": 32,
+            "stale_pops": 7,
+            "compactions": 0,
+            "max_heap_len": 160
+          }
+        }
+      },
+      "consistent": true
+    },
+    {
+      "pattern": "hot_single",
+      "size_tokens": 65536,
+      "impls": {
+        "orig": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.042,
+            "median": 2.0643,
+            "mean": 2.0878,
+            "p95": 2.1447,
+            "max": 2.1491
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1843,
+            "median": 0.1902,
+            "mean": 0.2908,
+            "p95": 0.5978,
+            "max": 0.6992
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.0462,
+            "median": 2.133,
+            "mean": 2.2547,
+            "p95": 2.6974,
+            "max": 2.834
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1214,
+            "median": 0.1935,
+            "mean": 0.1876,
+            "p95": 0.2462,
+            "max": 0.2489
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "access_ms": {
+            "count": 5,
+            "min": 2.1905,
+            "median": 2.2016,
+            "mean": 2.234,
+            "p95": 2.3021,
+            "max": 2.3079
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0843,
+            "median": 0.1035,
+            "mean": 0.1299,
+            "p95": 0.2046,
+            "max": 0.2154
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 220,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 228,
+            "refreshes": 100,
+            "stale_pops": 1,
+            "compactions": 0,
+            "max_heap_len": 228
+          }
+        }
+      },
+      "consistent": true
+    },
+    {
+      "pattern": "shared_only",
+      "size_tokens": 65536,
+      "impls": {
+        "orig": {
+          "access_ms": {
+            "count": 5,
+            "min": 1.1668,
+            "median": 1.1866,
+            "mean": 1.251,
+            "p95": 1.4639,
+            "max": 1.5305
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1197,
+            "median": 0.1707,
+            "mean": 0.1912,
+            "p95": 0.2796,
+            "max": 0.2999
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {}
+        },
+        "set": {
+          "access_ms": {
+            "count": 5,
+            "min": 1.1667,
+            "median": 1.1688,
+            "mean": 1.1785,
+            "p95": 1.2096,
+            "max": 1.2193
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.0937,
+            "median": 0.1267,
+            "mean": 0.1518,
+            "p95": 0.2375,
+            "max": 0.2581
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 0,
+            "evictions": 1,
+            "heapifies": 1
+          }
+        },
+        "heap": {
+          "access_ms": {
+            "count": 5,
+            "min": 1.2252,
+            "median": 1.2365,
+            "mean": 1.2374,
+            "p95": 1.2519,
+            "max": 1.2533
+          },
+          "evict_ms": {
+            "count": 5,
+            "min": 0.1676,
+            "median": 0.2158,
+            "mean": 0.2039,
+            "p95": 0.233,
+            "max": 0.2358
+          },
+          "access_calls": 100,
+          "evictable": 15872,
+          "actual_evicted": 896,
+          "stats_after": {
+            "candidates": 121,
+            "heap_len": 121,
+            "evictions": 1,
+            "heapifies": 0,
+            "pushes": 128,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 128
+          }
+        }
+      },
+      "consistent": true
+    }
+  ],
+  "churn": [
+    {
+      "size_tokens": 65536,
+      "rounds": 80,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.0421,
+            "median": 0.0437,
+            "mean": 0.049,
+            "p95": 0.0646,
+            "max": 0.2453
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.0583,
+            "median": 0.0599,
+            "mean": 0.0637,
+            "p95": 0.0796,
+            "max": 0.126
+          },
+          "evict_total_ms_mean_per_trial": 3.92,
+          "update_total_ms_mean_per_trial": 5.094,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 16768,
+          "final_evictable": 16768,
+          "final_nodes": 129,
+          "final_candidates": 128,
+          "stats_after": {}
+        },
+        "set": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.0244,
+            "median": 0.0262,
+            "mean": 0.0281,
+            "p95": 0.0365,
+            "max": 0.127
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.0588,
+            "median": 0.0607,
+            "mean": 0.0633,
+            "p95": 0.0787,
+            "max": 0.2535
+          },
+          "evict_total_ms_mean_per_trial": 2.25,
+          "update_total_ms_mean_per_trial": 5.061,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 16768,
+          "final_evictable": 16768,
+          "final_nodes": 129,
+          "final_candidates": 128,
+          "stats_after": {
+            "candidates": 128,
+            "heap_len": 0,
+            "evictions": 80,
+            "heapifies": 80
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.011,
+            "median": 0.0119,
+            "mean": 0.0126,
+            "p95": 0.0146,
+            "max": 0.0464
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.0623,
+            "median": 0.0641,
+            "mean": 0.0674,
+            "p95": 0.0845,
+            "max": 0.108
+          },
+          "evict_total_ms_mean_per_trial": 1.007,
+          "update_total_ms_mean_per_trial": 5.39,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 16768,
+          "final_evictable": 16768,
+          "final_nodes": 129,
+          "final_candidates": 128,
+          "stats_after": {
+            "candidates": 128,
+            "heap_len": 128,
+            "evictions": 80,
+            "heapifies": 0,
+            "pushes": 208,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 129
+          }
+        }
+      }
+    },
+    {
+      "size_tokens": 262144,
+      "rounds": 80,
+      "impls": {
+        "orig": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.1262,
+            "median": 0.1326,
+            "mean": 0.143,
+            "p95": 0.1963,
+            "max": 0.7231
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.0586,
+            "median": 0.0605,
+            "mean": 0.0651,
+            "p95": 0.0839,
+            "max": 0.2019
+          },
+          "evict_total_ms_mean_per_trial": 11.443,
+          "update_total_ms_mean_per_trial": 5.206,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 65920,
+          "final_evictable": 65920,
+          "final_nodes": 513,
+          "final_candidates": 512,
+          "stats_after": {}
+        },
+        "set": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.0654,
+            "median": 0.0721,
+            "mean": 0.0791,
+            "p95": 0.1073,
+            "max": 0.2606
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.0586,
+            "median": 0.0607,
+            "mean": 0.0657,
+            "p95": 0.0829,
+            "max": 0.1282
+          },
+          "evict_total_ms_mean_per_trial": 6.324,
+          "update_total_ms_mean_per_trial": 5.257,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 65920,
+          "final_evictable": 65920,
+          "final_nodes": 513,
+          "final_candidates": 512,
+          "stats_after": {
+            "candidates": 512,
+            "heap_len": 0,
+            "evictions": 80,
+            "heapifies": 80
+          }
+        },
+        "heap": {
+          "evict_ms": {
+            "count": 400,
+            "min": 0.0115,
+            "median": 0.0129,
+            "mean": 0.0143,
+            "p95": 0.0183,
+            "max": 0.1158
+          },
+          "update_ms": {
+            "count": 400,
+            "min": 0.063,
+            "median": 0.065,
+            "mean": 0.0703,
+            "p95": 0.0907,
+            "max": 0.1575
+          },
+          "evict_total_ms_mean_per_trial": 1.144,
+          "update_total_ms_mean_per_trial": 5.623,
+          "eviction_calls_per_trial": 80,
+          "capacity_tokens": 65920,
+          "final_evictable": 65920,
+          "final_nodes": 513,
+          "final_candidates": 512,
+          "stats_after": {
+            "candidates": 512,
+            "heap_len": 512,
+            "evictions": 80,
+            "heapifies": 0,
+            "pushes": 592,
+            "refreshes": 0,
+            "stale_pops": 0,
+            "compactions": 0,
+            "max_heap_len": 513
+          }
+        }
+      }
+    }
+  ],
+  "memory": {
+    "rows": [
+      {
+        "shape": "shared-tail",
+        "size_tokens": 65536,
+        "impls": {
+          "orig": {
+            "traced_kib": {
+              "min": 0.1,
+              "median": 0.1,
+              "mean": 0.1,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "min_traced_kib": 64.4,
+            "structure": {
+              "nodes": 129
+            }
+          },
+          "set": {
+            "traced_kib": {
+              "min": 0.1,
+              "median": 0.1,
+              "mean": 0.1,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "min_traced_kib": 72.8,
+            "structure": {
+              "nodes": 129,
+              "candidate_set": 8408,
+              "candidates": 128
+            },
+            "extra_over_orig_kib": 8.4
+          },
+          "heap": {
+            "traced_kib": {
+              "min": 0.1,
+              "median": 0.1,
+              "mean": 0.1,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "min_traced_kib": 87.1,
+            "structure": {
+              "nodes": 129,
+              "candidate_set": 8408,
+              "candidates": 128,
+              "heap_list": 1080,
+              "heap_entries": 128,
+              "heap_tuple_bytes": 8192,
+              "entry_dict": 4688,
+              "entry_dict_items": 128
+            },
+            "extra_over_orig_kib": 22.7
+          }
+        }
+      },
+      {
+        "shape": "shared-tail",
+        "size_tokens": 262144,
+        "impls": {
+          "orig": {
+            "traced_kib": {
+              "min": 0.2,
+              "median": 0.2,
+              "mean": 0.2,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "min_traced_kib": 250.4,
+            "structure": {
+              "nodes": 513
+            }
+          },
+          "set": {
+            "traced_kib": {
+              "min": 0.3,
+              "median": 0.3,
+              "mean": 0.3,
+              "p95": 0.3,
+              "max": 0.3
+            },
+            "min_traced_kib": 282.8,
+            "structure": {
+              "nodes": 513,
+              "candidate_set": 32984,
+              "candidates": 512
+            },
+            "extra_over_orig_kib": 32.4
+          },
+          "heap": {
+            "traced_kib": {
+              "min": 0.3,
+              "median": 0.3,
+              "mean": 0.3,
+              "p95": 0.3,
+              "max": 0.3
+            },
+            "min_traced_kib": 345.7,
+            "structure": {
+              "nodes": 513,
+              "candidate_set": 32984,
+              "candidates": 512,
+              "heap_list": 4216,
+              "heap_entries": 512,
+              "heap_tuple_bytes": 32768,
+              "entry_dict": 18512,
+              "entry_dict_items": 512
+            },
+            "extra_over_orig_kib": 95.3
+          }
+        }
+      },
+      {
+        "shape": "no-shared",
+        "size_tokens": 65536,
+        "impls": {
+          "orig": {
+            "traced_kib": {
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "min_traced_kib": 34.3,
+            "structure": {
+              "nodes": 64
+            }
+          },
+          "set": {
+            "traced_kib": {
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "min_traced_kib": 36.7,
+            "structure": {
+              "nodes": 64,
+              "candidate_set": 2264,
+              "candidates": 64
+            },
+            "extra_over_orig_kib": 2.4
+          },
+          "heap": {
+            "traced_kib": {
+              "min": 0.0,
+              "median": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "max": 0.0
+            },
+            "min_traced_kib": 44.1,
+            "structure": {
+              "nodes": 64,
+              "candidate_set": 2264,
+              "candidates": 64,
+              "heap_list": 568,
+              "heap_entries": 64,
+              "heap_tuple_bytes": 4096,
+              "entry_dict": 2264,
+              "entry_dict_items": 64
+            },
+            "extra_over_orig_kib": 9.8
+          }
+        }
+      },
+      {
+        "shape": "no-shared",
+        "size_tokens": 262144,
+        "impls": {
+          "orig": {
+            "traced_kib": {
+              "min": 0.1,
+              "median": 0.1,
+              "mean": 0.1,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "min_traced_kib": 132.7,
+            "structure": {
+              "nodes": 256
+            }
+          },
+          "set": {
+            "traced_kib": {
+              "min": 0.1,
+              "median": 0.1,
+              "mean": 0.1,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "min_traced_kib": 141.1,
+            "structure": {
+              "nodes": 256,
+              "candidate_set": 8408,
+              "candidates": 256
+            },
+            "extra_over_orig_kib": 8.4
+          },
+          "heap": {
+            "traced_kib": {
+              "min": 0.2,
+              "median": 0.2,
+              "mean": 0.2,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "min_traced_kib": 169.0,
+            "structure": {
+              "nodes": 256,
+              "candidate_set": 8408,
+              "candidates": 256,
+              "heap_list": 2200,
+              "heap_entries": 256,
+              "heap_tuple_bytes": 16384,
+              "entry_dict": 9304,
+              "entry_dict_items": 256
+            },
+            "extra_over_orig_kib": 36.3
+          }
+        }
+      }
+    ],
+    "refresh_storm": {
+      "size_tokens": 65536,
+      "shape": "shared-tail",
+      "accesses": 5000,
+      "orig": {
+        "access_total_ms": 94.152,
+        "stats_before": {},
+        "stats_after": {},
+        "heap_len_after": null
+      },
+      "heap": {
+        "access_total_ms": 102.261,
+        "stats_before": {
+          "candidates": 128,
+          "heap_len": 128,
+          "evictions": 0,
+          "heapifies": 0,
+          "pushes": 128,
+          "refreshes": 0,
+          "stale_pops": 0,
+          "compactions": 0,
+          "max_heap_len": 128
+        },
+        "stats_after": {
+          "candidates": 128,
+          "heap_len": 643,
+          "evictions": 0,
+          "heapifies": 0,
+          "pushes": 5128,
+          "refreshes": 5000,
+          "stale_pops": 0,
+          "compactions": 5,
+          "max_heap_len": 1025
+        },
+        "heap_len_after": 643
+      }
+    }
+  },
+  "recompute": [
+    {
+      "impl": "orig",
+      "context_tokens": 65536,
+      "matched_tokens": 61312,
+      "recompute_tokens": 4224,
+      "remaining_cache_tokens": 12544,
+      "evicted_tokens": 4224,
+      "consistent": true,
+      "matched_samples": [
+        61312,
+        61312,
+        61312,
+        61312,
+        61312
+      ],
+      "remaining_samples": [
+        12544,
+        12544,
+        12544,
+        12544,
+        12544
+      ]
+    },
+    {
+      "impl": "set",
+      "context_tokens": 65536,
+      "matched_tokens": 61312,
+      "recompute_tokens": 4224,
+      "remaining_cache_tokens": 12544,
+      "evicted_tokens": 4224,
+      "consistent": true,
+      "matched_samples": [
+        61312,
+        61312,
+        61312,
+        61312,
+        61312
+      ],
+      "remaining_samples": [
+        12544,
+        12544,
+        12544,
+        12544,
+        12544
+      ],
+      "cross_impl_consistent": true
+    },
+    {
+      "impl": "heap",
+      "context_tokens": 65536,
+      "matched_tokens": 61312,
+      "recompute_tokens": 4224,
+      "remaining_cache_tokens": 12544,
+      "evicted_tokens": 4224,
+      "consistent": true,
+      "matched_samples": [
+        61312,
+        61312,
+        61312,
+        61312,
+        61312
+      ],
+      "remaining_samples": [
+        12544,
+        12544,
+        12544,
+        12544,
+        12544
+      ],
+      "cross_impl_consistent": true
+    }
+  ]
+}

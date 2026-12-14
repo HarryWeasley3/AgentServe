@@ -805,6 +805,27 @@ class CorrectnessTests(unittest.TestCase):
             self.assertEqual(entry["reuse-naive"]["compare_to_baseline"]["compared"], 2)
             self.assertEqual(entry["reuse-naive"]["repeat_consistency"]["inconsistent_prompts"], 0)
 
+    def test_pressure_profiles_use_pressure_baseline(self):
+        """V0.3 的 pressure 候选档位要与 pressure 原版比较，并检查缓存候选输出。"""
+        import v02_correctness
+
+        with scratch_dir() as tmp:
+            root = Path(tmp) / "run"
+            for profile in ("pressure", "pressure-set", "pressure-heap"):
+                sdir = root / "profiles" / profile / "scenarios" / "S3-reuse"
+                sdir.mkdir(parents=True)
+                rows = [
+                    {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 4, "index": 1},
+                    {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 4, "index": 2},
+                ]
+                (sdir / "client.jsonl").write_text(
+                    "\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            summary = v02_correctness.analyze(root)
+            entry = summary["scenarios"]["S3-reuse"]
+            self.assertEqual(entry["baseline"], "pressure")
+            self.assertEqual(entry["pressure-heap"]["compare_to_baseline"]["compared"], 1)
+            self.assertEqual(entry["pressure-set"]["repeat_consistency"]["inconsistent_prompts"], 0)
+
 
 class WorkflowCpuTests(unittest.TestCase):
     @staticmethod

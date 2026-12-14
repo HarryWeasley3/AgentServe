@@ -136,6 +136,10 @@ def baseline_for(scenario: str, profiles_dir: Path, profiles: list[str]) -> str 
     for profile in present:
         if "radix" in profile:
             return profile
+    # V0.3 的 pressure 组用 2048 页池复现高频淘汰，档位名为 pressure /
+    # pressure-set / pressure-heap；这些名字不含 radix，但 pressure 是原版基线。
+    if "pressure" in present:
+        return "pressure"
     return None
 
 
