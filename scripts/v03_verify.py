@@ -105,6 +105,30 @@ def candidate_leaves(cache: Any) -> set[int]:
     return {int(node.uuid) for node in leaves}
 
 
+def leaf_paths(cache: Any) -> list[list[Any]]:
+    """返回整棵树的叶子路径签名，用于跨实现比较（uuid 跨实例不可比）。
+
+    签名包含从根到叶子的 token 序列、叶子长度、ref_count 和时间戳。时间戳在
+    确定性时钟下应一致，因此能同时校验访问是否按相同顺序刷新了 LRU。
+    """
+    result: list[list[Any]] = []
+    stack: list[tuple[Any, tuple[int, ...]]] = [(cache.root_node, ())]
+    while stack:
+        node, path = stack.pop()
+        if node.is_root():
+            current = path
+        else:
+            current = path + tuple(int(x) for x in node._key.tolist())
+        if node.is_leaf():
+            result.append([list(current), int(node.length), int(node.ref_count),
+                           int(node.timestamp)])
+        else:
+            for child in node.children.values():
+                stack.append((child, current))
+    result.sort()
+    return result
+
+
 def leaves_from_impl(cache: Any) -> set[int]:
     if isinstance(cache, CandidateSetRadixCache):
         return {int(node.uuid) for node in cache._leaves}
@@ -191,7 +215,7 @@ def simulate(name: str, seed: int, ops: int) -> dict[str, Any]:
         check_invariants(cache, f"{name}/seed{seed}/final")
         final_tokens = sorted(token_set(cache))
         final_info = [cache.size_info.evictable_size, cache.size_info.protected_size]
-        final_leaves = sorted(leaves_from_impl(cache))
+        final_leaves = leaf_paths(cache)
         events = trace
     return {"trace": events, "tokens": final_tokens, "size": final_info,
             "leaves": final_leaves, "clock_calls": clock.calls}
@@ -327,8 +351,9 @@ def directed_checks() -> list[dict[str, Any]]:
                 cache.insert_prefix(tensor(a), torch.arange(0, 32, dtype=torch.int32))
                 cache.insert_prefix(tensor(b), torch.arange(32, 64, dtype=torch.int32))
                 cache.match_prefix(tensor(a))
+                # 淘汰返回的是 page index 而非 token id；a 的页是 0..31，b 是 32..63。
                 out = sorted(int(x) for x in cache.evict(32).tolist())
-                if out != b:
+                if out != list(range(32, 64)):
                     raise AssertionError(f"{name}: expected b evicted, got {out[:4]}...")
                 if int(cache.match_prefix(tensor(a)).cuda_handle.cached_len) != 32:
                     raise AssertionError(f"{name}: a should still be cached")
