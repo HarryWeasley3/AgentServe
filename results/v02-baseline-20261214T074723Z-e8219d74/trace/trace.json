@@ -1,0 +1,93 @@
+{
+  "source": {
+    "kind": "conversation",
+    "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2/FAST25-release/traces/conversation_trace.jsonl",
+    "commit": "3cca71daccf2",
+    "sha256": "b8cbb061a85206d729d91cdc2981f43c9e0d99209dce588d3af5f7934408b9df"
+  },
+  "checks": {
+    "records": 12031,
+    "violations": 0,
+    "block": 512,
+    "total_input_tokens": 144793823,
+    "total_blocks": 288500,
+    "matched_blocks": 105710,
+    "block_hit_ratio": 0.3664,
+    "token_hit_ratio": 0.3736,
+    "input_length": {
+      "count": 12031,
+      "mean": 12035.1,
+      "p50": 6909.0,
+      "p90": 27367.0,
+      "p99": 85400.4,
+      "max": 126195
+    },
+    "output_length": {
+      "count": 12031,
+      "mean": 342.6,
+      "p50": 350.0,
+      "p90": 597.0,
+      "p99": 1118.5,
+      "max": 2000
+    },
+    "timestamp": {
+      "span_s": 3537.0,
+      "unique": 1180,
+      "top_mod_1000": [
+        [
+          0,
+          8492
+        ],
+        [
+          999,
+          3494
+        ],
+        [
+          1,
+          21
+        ],
+        [
+          3,
+          13
+        ]
+      ]
+    }
+  },
+  "sampling": {
+    "records": 12031,
+    "sample": 200,
+    "seed": 7,
+    "max_input": 8192,
+    "rule": "uniform = random.Random(seed).sample(过滤后记录)"
+  },
+  "notes": [
+    "token 内容由确定性 RNG 重建，没有真实语义；只保证块级哈希结构一致。",
+    "到达时间戳原始精度约 3 秒一桶，毫秒级到达分布不可恢复。",
+    "token 级前缀复用率是块级结构估计，不等于真实 KV Cache 命中率。",
+    "本适配用于结构化合成负载回放，不宣称复现 Kimi 的生产性能。"
+  ],
+  "reconstruction": {
+    "vocab_size": 151669,
+    "target_length": {
+      "mean": 3565.5,
+      "max": 8182
+    },
+    "measured_length": {
+      "mean": 3760.0,
+      "max": 8643
+    },
+    "delta": {
+      "count": 200,
+      "mean": 194.53,
+      "min": 43,
+      "max": 462
+    },
+    "shared_prefix": {
+      "pairs": 19900,
+      "expected_tokens_mean": 512.7,
+      "actual_tokens_mean": 512.7,
+      "deviation_mean": 0.0,
+      "deviation_max": 0
+    }
+  }
+}
