@@ -4,7 +4,7 @@ AgentServe 研究多轮 Agent 服务中的 KV Cache 管理和 CPU 请求调度�
 
 **2026-12-14，V0.1 共享服务器验收通过。** 原版 Mini-SGLang 在单张 RTX 4090 上以 BF16 运行 Qwen3-0.6B，三组两轮对话全部通过。成功运行复用了 JIT 缓存，整卡显存采样峰值为 2,096 MiB，退出后回到启动前的 12 MiB。前两次冷启动请求超时，另一次首轮回复多了句点。详见[验收数据与失败记录](docs/progress.md)、[项目说明](PROJECT_SPEC.md)及[个人设备早期记录](docs/experiments/v01.md)。性能基线与优化收益留待后续实验。
 
-**V0.2 首项任务完成。** 测量工具链、合成负载与 Mooncake Trace 适配已完成并通过 CPU 测试，原版引擎的 GPU 性能基线也已在授权的单张 RTX 4090 上取得可复现结果：`radix`、`naive`、`radix-ns`、`pressure` 四个档位、7 组场景、303 个正式请求，单流 TTFT 约 30 至 75 ms、TPOT 约 6.6 至 10.5 ms、并发 8 时输出吞吐约 565 token/s；S1 多轮负载命中率 72.1% 时，`radix` 相对 `naive` 的 TTFT 为 0.70 倍、TPOT 为 0.68 倍；瓶颈证据指向每步 CPU 发射与 Python 调度开销（decode forward p50 约 6.5 ms、batch 中位数 1、GPU 利用率均值约 10%）。工具与插桩设计见[测量工具设计](docs/design/v02-harness.md)，实验方案、结果、局限与候选问题排序见[基线实验](docs/experiments/v02-baseline.md)，Trace 适配见[Trace 实验](docs/experiments/v02-trace.md)，上游调研见[上游调研](docs/research/upstream-2026-12.md)。
+**V0.2 首项任务完成。** 测量工具链、合成负载与 Mooncake Trace 适配已完成并通过 CPU 测试，原版引擎的 GPU 性能基线也已在授权的单张 RTX 4090 上取得可复现结果：`radix`、`naive`、`radix-ns`、`pressure` 四个档位、7 组场景、303 个正式请求，单流 TTFT 约 30 至 75 ms、TPOT 约 6.6 至 10.5 ms、并发 8 时输出吞吐约 565 token/s；S1 多轮负载命中率 72.1% 时，`radix` 相对 `naive` 的 TTFT 为 0.70 倍、TPOT 为 0.68 倍；瓶颈证据指向每步 CPU 发射与 Python 调度开销（decode forward p50 约 6.5 ms、batch 中位数 1、GPU 利用率均值约 10%）。工具与插桩设计见[测量工具设计](docs/design/v02-harness.md)，实验方案、结果、局限与候选问题排序见[基线实验](docs/experiments/v02-baseline.md)，Trace 适配见[Trace 实验](docs/experiments/v02-trace.md)，CPU 缓存微基准见[CPU 微基准](docs/experiments/v02-cpu.md)，上游调研见[上游调研](docs/research/upstream-2026-12.md)。
 
 ## 工作方式
 
@@ -109,6 +109,8 @@ V0.2 的目标是把原版引擎在固定负载下的 TTFT、TPOT、吞吐和缓
 四个档位每次只改变一个变量：`radix` 是前缀缓存加 overlap 调度；`naive` 关闭前缀复用；`radix-ns` 在 `radix` 基础上设置 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`，用来把 overlap 的影响单独拆出来；`pressure` 把页池从 16384 压到 2048 以观察缓存淘汰与重算。前三个档位跑同一组六个场景：S1 固定系统提示加 5 轮对话；S2-c1/c2/c4/c8 是 16 个请求、并发 1、2、4、8 的短会话；S4 每 250 毫秒到达一个 1024 token 短请求，同时 4 个长输出请求在解码，用来制造"prefill 到达时 decode 是否被推迟"；`pressure` 档位只跑 S3 复用场景（8 个共享长前缀的上下文各重复 3 次）。生成参数固定为 `temperature=0`、`top_k=1`、`ignore_eos=True`，输出长度由场景指定；每个场景先用两个请求预热，预热记录带 `warmup=true` 且不计入统计。
 
 本轮结果摘要（`v02-server-20261214T074723Z-e8219d74`，commit `ea4a62b`）：单流 TTFT 约 30 至 75 ms，TPOT 约 6.6 至 10.5 ms，并发 8 时输出吞吐约 565 token/s；S1 多轮负载的 token 级命中率 72.1%，`radix` 相对 `naive` 的 TTFT 为 0.70 倍、TPOT 为 0.68 倍；关闭 overlap 的 `radix-ns` 在 S2-c2 的 TPOT 从 8.71 ms 升到 21.86 ms，说明 overlap 在掩盖每步的 CPU 与前端往返开销。最关键的瓶颈证据是 decode forward 的 p50 约 6.5 ms、batch 中位数为 1、GPU 利用率均值仅约 10%，而 0.6B bf16 权重的带宽下界约 1.2 ms，指向每步 CPU 发射与 Python 调度开销。原先设想的持续 prefill 造成 decode 饥饿在这一轮没有复现（prefill 只插入约 2.4% 的 decode 间隔），局限与候选问题排序写在[基线实验](docs/experiments/v02-baseline.md)第 6、7 节。
+
+CPU 缓存微基准（`v02-cpu-20261214T083006Z-fa78cf22`，commit `ba60d41`）用真实上游 `RadixPrefixCache` 在 1.6 万至 25.6 万 token 规模上测量，插入与命中 p50 分别为 0.04 ms 与 0.02–0.11 ms，说明前缀匹配不是本规模下的瓶颈；淘汰单次 p50 从 0.04 ms 涨到 2.2 ms（25% 比例），随树规模近线性以上增长，真实 radix 运行里 81 次淘汰的 p50 为 0.133 ms，与微基准同一量级。方法、结果与局限见[CPU 微基准](docs/experiments/v02-cpu.md)；复现命令为 `uv run python scripts/workflow.py --v02-cpu`，该流程只占用实验机 CPU，不申请 GPU。
 
 在已授权单卡、本地与 GitHub 同步的前提下，运行以下命令。`--v02-trace` 会在 GPU 档位之前先跑一遍 CPU 侧的 Trace 阶段，因为 Trace 重建只需要 tokenizer 和网络，不占用显卡。
 
