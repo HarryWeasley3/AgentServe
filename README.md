@@ -4,6 +4,8 @@ AgentServe 研究多轮 Agent 服务中的 KV Cache 管理和 CPU 请求调度�
 
 **2026-12-14，V0.1 共享服务器验收通过。** 原版 Mini-SGLang 在单张 RTX 4090 上以 BF16 运行 Qwen3-0.6B，三组两轮对话全部通过。成功运行复用了 JIT 缓存，整卡显存采样峰值为 2,096 MiB，退出后回到启动前的 12 MiB。前两次冷启动请求超时，另一次首轮回复多了句点。详见[验收数据与失败记录](docs/progress.md)、[项目说明](PROJECT_SPEC.md)及[个人设备早期记录](docs/experiments/v01.md)。性能基线与优化收益留待后续实验。
 
+**V0.2 进行中。** 测量工具链、合成负载与 Mooncake Trace 适配已完成并通过 CPU 测试；原版引擎的 GPU 性能基线正在等待共享服务器上已授权的 GPU 空闲，尚无性能结果可报告。工具与插桩设计见[测量工具设计](docs/design/v02-harness.md)，实验方案见[基线实验](docs/experiments/v02-baseline.md)，Trace 适配见[Trace 实验](docs/experiments/v02-trace.md)，候选问题与上游调研见[上游调研](docs/research/upstream-2026-12.md)。
+
 ## 工作方式
 
 Windows 主工程负责开发和分析。提交通过 [GitHub](https://github.com/HarryWeasley3/AgentServe) 发布。Ubuntu 个人目录只执行已发布代码，结果单独用 SCP 回传。不要用共享网盘或双向目录复制覆盖 Git 工作区。
@@ -97,3 +99,24 @@ python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 结果保存在 `results/returned/v01-server-<UTC 时间>-<后缀>/`。各阶段的 `*.remote.log`、`*.exit` 可用于定位失败。成功时还应检查 `env.json`、`prepare.json`、`responses.jsonl`、`server.log` 和 `cleanup.json`。`gpu.csv` 依次记录时间、总显存、已用显存、空闲显存（MiB）和 GPU 利用率（%），包含整卡其他进程的影响。原始结果不提交。
 
 在已同步的 Ubuntu 实验机上，也可用 `python3 scripts/v01.py all --gpu "$GPU_UUID"` 依次运行三个阶段。单独分阶段调用时必须传入相同的 `--out` 目录。手动调用不包含自动回传。
+
+### V0.2 性能基线与测量工具
+
+V0.2 的目标是把原版引擎在固定负载下的 TTFT、TPOT、吞吐和缓存行为测成可重复的基线，再依据实测瓶颈排序候选优化问题。设计与实验分开记录：[测量工具设计](docs/design/v02-harness.md) 讲组件、插桩位置和事件含义，[基线实验](docs/experiments/v02-baseline.md) 讲负载、口径和结果。
+
+工具链由几个分工明确的脚本组成。`scripts/v02_server.py` 启动原版服务，但不直接调用 `launch.py`：它在子进程里用探针版调度器替换原版调度器，其余行为保持上游不变；`v02_worker.py` 是子进程入口，`v02_probe.py` 负责把每个调度批次、每个 token 的生成时刻、前缀匹配与分配、淘汰、forward 以及 `copy_done.synchronize()` 的耗时写进 JSONL；`v02_bench.py` 是直接读原始 SSE 的客户端与场景驱动，`v02_analyze.py` 在本地离线合并两侧事件并输出 `summary.json` 与 `summary.md`；`v02.py` 负责在服务器上编排准备、四个档位、场景执行和 Trace；`v02_trace.py` 把 Mooncake Trace 的长度、到达时间和块级前缀共享结构重建为可执行的请求计划。客户端与引擎之间没有共享时钟，两侧通过请求 token ids 的 sha1 配对，同一请求内比较调度时刻与 token 时刻，跨进程绝对时间不做直接相减。
+
+四个档位每次只改变一个变量：`radix` 是前缀缓存加 overlap 调度；`naive` 关闭前缀复用；`radix-ns` 在 `radix` 基础上设置 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`，用来把 overlap 的影响单独拆出来；`pressure` 把页池从 16384 压到 2048 以观察缓存淘汰与重算。前三个档位跑同一组六个场景：S1 固定系统提示加 5 轮对话；S2-c1/c2/c4/c8 是 16 个请求、并发 1、2、4、8 的短会话；S4 每 250 毫秒到达一个 1024 token 短请求，同时 4 个长输出请求在解码，用来制造"prefill 到达时 decode 是否被推迟"；`pressure` 档位只跑 S3 复用场景（8 个共享长前缀的上下文各重复 3 次）。生成参数固定为 `temperature=0`、`top_k=1`、`ignore_eos=True`，输出长度由场景指定；每个场景先用两个请求预热，预热记录带 `warmup=true` 且不计入统计。
+
+在已授权单卡、本地与 GitHub 同步的前提下，运行以下命令。`--v02-trace` 会在 GPU 档位之前先跑一遍 CPU 侧的 Trace 阶段，因为 Trace 重建只需要 tokenizer 和网络，不占用显卡。
+
+```powershell
+$env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='http.sslBackend'; $env:GIT_CONFIG_VALUE_0='openssl'
+$env:UV_CACHE_DIR="$env:TEMP\agentserve-uv-cache"
+uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-offline --v02-trace
+```
+
+结果目录为 `results/returned/v02-server-<UTC 时间>-<后缀>/`，其中 `run.json` 记录环境与四档位的启动命令，`profile.json` 记录每个档位的场景参数，`gpu.csv` 是 `nvidia-smi -lms 250` 的整卡采样，每个场景的 `client.jsonl` 保存逐请求的原始时间戳与指标，`scheduler.jsonl` 保存引擎侧探针事件，`summary.json`/`summary.md` 是合并后的指标与可读摘要，`trace/` 是 CPU 侧 Trace 结果。工作流会核对提交号、退出码与每个文件的 SHA256，原始结果不提交仓库。
+
+口径上，TTFT 是发出请求到第一个非空 token chunk 的时长，TPOT 是第一个 chunk 之后相邻 token chunk 间隔的平均值，E2E 是到流结束的总时长；所有指标报告 p50/p95/p99 和样本量。引擎侧额外给出 decode 步之间的 idle 占比、decode 步间隔、前缀命中（token 级与块级）以及淘汰计数与耗时。上游 overlap 调度存在收尾竞态：引擎可能在请求结束后多算一步，客户端因此可能比引擎少一个 token 步，工具把差值统计为 `token_step_delta` 并容忍 1 步，超出即判为错误而不是静默通过。
+

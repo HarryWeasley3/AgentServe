@@ -2,6 +2,16 @@
 
 **2026-12-14 · V0.1 验收完成。** 原版 Mini-SGLang 在共享服务器的单张 RTX 4090 上运行 Qwen3-0.6B，三组两轮对话全部通过。GPU 实验与验收范围已统一为服务器单卡。V0.2 的下一步是固定负载与预热规则，测量原版引擎的 TTFT、TPOT 和吞吐。
 
+## 2026-12-14 · V0.2 进行中
+
+**状态：进行中。** 测量工具链、合成负载与 Mooncake Trace 适配已在 CPU 侧完成并通过测试；GPU 基线实验正在等待已授权的 GPU2 空闲，尚无可以报告的性能结果。
+
+已经完成的部分包括：自建的测量工具链（`scripts/v02_server.py`、`v02_probe.py`、`v02_worker.py`、`v02_bench.py`、`v02_analyze.py`、`v02.py`、`v02_trace.py`，以及 `scripts/workflow.py` 的 V0.2 流程）；本地 41 项单元测试通过（其中 21 项为本阶段新增），实验机的 CPU 验收在 `cpu-20261214T064405Z-aadaf49d` 通过；设计文档 `docs/design/v02-harness.md` 与实验方案 `docs/experiments/v02-baseline.md` 已落盘。Mooncake Trace 已完成下载校验与结构适配：12,031 条记录、块大小 512、块级共享率 36.6%、token 级 37.4%、`len(hash_ids) == ceil(input_length/512)` 违例 0、抽样 200 条重建长度偏差均值 +194.5 token，结果与原始文件在 `docs/experiments/v02-trace.md`、`results/trace-cpu-20261214-raw/`。上游调研记录在 `docs/research/upstream-2026-12.md`：固定 commit `9a91cfa` 就是上游 main 的 HEAD、此后 7 个月零提交、104 个 issue/PR 全部未合并，并给出本轮候选问题的优先级排序；Trace 的字段、授权与偏差记录在 `docs/research/mooncake-trace-2026-12.md`。
+
+GPU 基线目前被共享服务器的资源占用阻塞。2026-12-14 05:22Z 至 06:44Z 共尝试五次：前两次因工具链自身缺陷失败（`v01.prepare` 在父进程里做算子自检、留下 CUDA 上下文导致启动前空闲检查失败；场景驱动端口检查没有 `SO_REUSEADDR`、在 `TIME_WAIT` 上误报占用；严格 token 计数把 overlap 调度的正常收尾残差判成错误），后两次被 `preflight` 正确拦下——其他用户的 `clip-kd` 进程占用了 GPU2。失败运行的远端日志、退出码与回传目录都已保留，没有伪造任何结果。
+
+剩余工作是：等待 GPU2 空闲后跑完四档位 × 七场景基线并做初步 Profiling；把结果与瓶颈分析填进 `docs/experiments/v02-baseline.md`；更新 README 的 V0.2 工具与结果摘要；完成自检后提交审核。
+
 ## V01-SERVER-20261214T040331Z-cab8db9b
 
 本次验证目标是确认单卡推理能处理独立会话和带真实历史的追问，并能在退出后释放资源。Windows、GitHub 与 Ubuntu 的实验提交均为 `0c648b80787512d9e5ab80a9aa68b7b1b14833d1`，Mini-SGLang 固定为 `9a91cfafe754aa85daee49998176275667eb58f2`。相对前次失败，明确要求回复不加标点，保留逐字匹配，使用已校验的离线模型快照。上游推理代码和权重均未改动。

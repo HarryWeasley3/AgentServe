@@ -12,7 +12,7 @@
 
 实验在共享 Ubuntu 实验机上执行，使用用户授权的单张 RTX 4090（UUID `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），所有命令显式设置 `CUDA_VISIBLE_DEVICES`。GPU 型号、显存、驱动和 CUDA 版本由 `scripts/v02.py` 在启动前写入 `run.json` 与 `prepare.json`，包括整卡已用、空闲、计算进程列表和启动前后对比；每次档位启动前都要求目标卡没有 compute 应用且空闲显存大于 8 GiB，不满足就等待重试，最终不满足则整个档位失败而不是绕过检查。
 
-固定条件：模型 `Qwen/Qwen3-0.6B`（revision `c1899de289a04d12100db370d81485cdf75e47ca`，权重 SHA256 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`）；dtype bfloat16；tensor parallel 1；`--page-size 1`（与上游默认一致，便于探针拿到精确的 `cached_len`）；`--num-pages 16384`；`--max-running-requests 8`；`--max-seq-len 2048`；`--max-extend-tokens 8192`；`--cuda-graph-max-bs 0`（避免 CUDA Graph 对步间计时的干扰，第一轮先用 eager 路径跑通，后续对照再开启）。服务只监听 `127.0.0.1:1919`。每个档位启动前用 `nvidia-smi -lms 250` 采样整卡显存与利用率，实验结束后核对显存回落。
+固定条件：模型 `Qwen/Qwen3-0.6B`（revision `c1899de289a04d12100db370d81485cdf75e47ca`，权重 SHA256 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`）；dtype bfloat16；tensor parallel 1；`--page-size 1`（与上游默认一致，便于探针拿到精确的 `cached_len`）；`--num-pages 16384`（`pressure` 档位为 2048）；`--max-running-requests 8`；`--max-seq-len-override 2560`；`--max-prefill-length 2048`；`--cuda-graph-max-bs 0`（避免 CUDA Graph 对步间计时的干扰，第一轮先用 eager 路径跑通，后续对照再开启）。服务只监听 `127.0.0.1:1919`。每个档位启动前用 `nvidia-smi -lms 250` 采样整卡显存与利用率，实验结束后核对显存回落。
 
 生成参数固定为 `temperature=0, top_k=1, max_tokens` 由场景指定、`ignore_eos=True`，以拿到固定长度的输出，便于跨档位比较 TPOT。每个场景开始前先用两个固定请求做预热（加载 kernel、预热 CUDA Graph 相关路径、触发一次缓存分配），预热记录带 `warmup=true` 标记，不计入统计。
 
@@ -24,7 +24,7 @@
 
 ## 4. 负载设计
 
-S1-multiturn 用固定系统提示与 6 轮对话构造单会话负载，每轮把完整历史作为 prompt，输出 64 token；S2-cN 把 S1 的会话拆成 N 个并发会话（N=1/2/4/8），测量并发度对 TTFT 和 TPOT 的影响；S4-arrivals 用 open-loop 方式：一个持续的短请求背景流（每 0.25 秒到达一个、输出 16 token）+ 周期性到达的长请求（约每 1 秒一个、输出 512 token），共 20 个到达，测量"prefill 周期性到达时 decode 是否被饿死"。所有 prompt 由固定种子生成确定性 token 序列，多轮历史用批量拼接构造，避免逐轮重复编码历史带来的客户端开销污染计时。
+S1-multiturn 用固定系统提示加 5 轮对话构造单会话负载，每轮把完整历史作为 prompt 再追加 160 token，输出 64 token；S2-cN 用 16 个请求、并发 N（N=1/2/4/8）的短会话，测量并发度对 TTFT 和 TPOT 的影响；S4-arrivals 用 open-loop 方式：每 250 毫秒到达一个 1024 token 的短请求（输出 16 token），同时 4 个上下文只有 64 token 的长输出请求在解码（每个 512 token），共 20 个到达，用来测量"prefill 周期性到达时 decode 是否被饿死"；`pressure` 档位另跑 S3-reuse：8 个共享长前缀的上下文各重复 3 次，在 2048 页的小池子里观察命中、淘汰与重算。所有 prompt 由固定种子生成确定性 token 序列，多轮历史用批量拼接构造，避免逐轮重复编码历史带来的客户端开销污染计时。
 
 每个档位的完整场景序列及参数写在该档位的 `profile.json` 里，驱动脚本按同一顺序执行，任何场景失败只记录并继续，全部结束后统一汇总 `bench_ok`。
 

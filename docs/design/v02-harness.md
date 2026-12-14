@@ -60,9 +60,9 @@ flowchart LR
 
 ## 5. 档位与场景
 
-实验分四个档位，全部使用同一张已授权 GPU、同一模型、同一组负载，只改变一个变量：`radix` 是默认的基数树前缀缓存 + overlap 调度，是主基线；`naive` 是关闭前缀复用的朴素缓存，用来量化前缀共享带来的收益；`radix-ns` 是 radix 加 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`，用来把 overlap 的影响单独拆出来；`pressure` 用更小的页池制造缓存压力，观察淘汰和重算成本。每个档位独立起服务、跑场景、清资源，档位之间不共享 KV 状态。
+实验分四个档位，全部使用同一张已授权 GPU、同一模型、同一组负载，只改变一个变量：`radix` 是默认的基数树前缀缓存 + overlap 调度，是主基线；`naive` 是关闭前缀复用的朴素缓存，用来量化前缀共享带来的收益；`radix-ns` 是 radix 加 `MINISGL_DISABLE_OVERLAP_SCHEDULING=1`，用来把 overlap 的影响单独拆出来；`pressure` 把页池从 16384 压到 2048 以制造缓存压力，观察淘汰和重算成本。每个档位独立起服务、跑场景、清资源，档位之间不共享 KV 状态。
 
-场景覆盖四类负载：S1-multiturn 是固定多轮对话（每轮带完整历史，复用系统提示与历史前缀）；S2-c{1,2,4,8} 是并发 1/2/4/8 的多轮会话；S4-arrivals 是开放式到达：一个持续的短请求背景流加上周期性长请求，用来制造 prefill 与 decode 的竞争。每个场景开始前先用固定 prompt 做 warmup（预热 CUDA Graph 和 FlashInfer 算子），warmup 数据单独标记，不计入正式统计。
+前三个档位跑同一组六个场景：S1-multiturn 是固定多轮对话（5 轮，每轮在完整历史上追加 160 token，输出 64 token，复用系统提示与历史前缀）；S2-c{1,2,4,8} 是 16 个请求、并发 1/2/4/8 的短会话负载，输出 64 token；S4-arrivals 是开放式到达：每 250 ms 到达一个 1024 token 的短请求（输出 16 token），同时 4 个上下文只有 64 token 的长输出请求在解码（每个 512 token），共 20 个到达，用来制造 prefill 与 decode 的竞争。`pressure` 档位只跑 S3-reuse：8 个共享长前缀的上下文各重复 3 次，在 2048 页的池子里观察前缀命中、淘汰与重算。每个场景开始前先用两个固定请求做 warmup（加载 kernel、预热分配路径），warmup 记录单独标记，不计入正式统计。
 
 ## 6. 已知局限
 
