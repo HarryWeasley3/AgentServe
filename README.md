@@ -130,5 +130,5 @@ uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-o
 
 口径上，TTFT 是发出请求到第一个非空 token chunk 的时长，TPOT 是第一个 chunk 之后相邻 token chunk 间隔的平均值，E2E 是到流结束的总时长；所有指标报告 p50/p95/p99 和样本量。引擎侧额外给出 decode 步之间的 idle 占比、decode 步间隔、前缀命中（token 级与块级）以及淘汰计数与耗时。客户端 token 计数比标称 `max_tokens` 少 1 个，原因是上游 overlap 调度的收尾顺序把最后一个真实 token 并进了 `finish_reason` 那条 ack，客户端按"`finish_reason` 非空即跳过"统计时连同它一起丢掉；工具把这个差值记为 `token_step_delta`，overlap 档位恒为 -1、关闭 overlap 时为 0，超出这个范围才判为错误。这一条不影响 TTFT 与 TPOT，但与外部实现对比输出吞吐前必须先对齐口径。
 
-V0.2 的验收自检按 `PROJECT_SPEC.md` 第 4 至 6 节逐条对照，标明了哪些已满足、哪些部分满足、哪些明确未执行（`SLO Goodput`、淘汰累计成本、CUDA event 级计时校准），见[V0.2 验收自检](docs/experiments/v02-acceptance.md)。
+V0.2 的验收自检按 `PROJECT_SPEC.md` 第 4 至 6 节逐条对照，标明了哪些已满足、哪些部分满足、哪些明确未执行（`SLO Goodput`、淘汰累计成本、CUDA event 级计时校准），见[V0.2 验收自检](docs/experiments/v02-acceptance.md)；交给独立审核复核的材料（五条主要声称、逐条复核路径、未验证项与方法论薄弱点）见[V0.2 审核材料](docs/experiments/v02-review-packet.md)。
 
