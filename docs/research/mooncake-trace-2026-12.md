@@ -21,6 +21,8 @@ AgentServe V0.2 需要把真实的多轮 Agent 推理负载适配成可复现的
 
 校验方法：从 commit `3cca71daccf2` 的 raw 地址 GET 三份文件，HTTP 状态均为 200，`Content-Length` 与 GitHub contents API 报告的 `size` 完全一致；用 `sha1("blob <len>\0" + 内容)` 计算的 git blob SHA-1 与仓库对象值逐一吻合，说明拿到的字节确实属于该 commit。三份文件合计 8,581,703 字节（约 8.6 MB），远低于本地下载限制，可以一次性读入内存，无需断点续传，也无需写入磁盘。
 
+复核记录：项目负责人于 2026-12-14 用独立脚本（本地 `.local/verify-trace.py`，不入库）重新下载三份文件，SHA256 与上表逐一相同，记录数分别为 12,031 / 23,608 / 3,993，时间跨度分别为 3,536,999 / 3,536,999 / 1,022,025 毫秒，与报告一致。该脚本同时核对了首条记录内容（`{"timestamp": 0, "input_length": 6758, "output_length": 500, "hash_ids": [0..13]}` 等），可作为原始数据的独立校验证据。
+
 第三方镜像：HuggingFace 上的 `schideron/mooncake-traces`（https://huggingface.co/datasets/schideron/mooncake-traces ，license 标注 apache-2.0）把数据转成了 4 个 config 的 parquet。用 HF datasets-server 的 `first-rows` 接口核验（2026-12-14）：4 个 config 的列都只有 `timestamp`、`input_length`、`output_length`、`hash_ids` 四列；`conversation`/`toolagent` 首行与官方一致（input_length 6758），而 `mooncake` config 首行 input_length 为 6755，与 `arxiv-trace` 版本一致，说明该 config 对应的是旧版 trace。`synthetic` 首行 input_length 40160。该镜像可供 GitHub 不可达时备用，但上传者是个人账号，与 Moonshot 官方的实际关系未能核实，正式记录中应写成"第三方镜像，已按行数与首行抽样核对"。
 
 ModelScope 未发现可信镜像：`https://modelscope.cn/api/v1/datasets/MoonshotAI/Mooncake-Trace` 与 `https://modelscope.cn/api/v1/datasets/kvcache-ai/Mooncake` 均返回 HTTP 404，站内数据集检索也未命中 Mooncake trace 条目（2026-12-14）。
