@@ -121,7 +121,7 @@ echo "Starting V0.2 run ($out)"
 .venv-v01/bin/python scripts/v02.py run --gpu "$3" --out "$out" --profiles "$4" >"$out/run.remote.log" 2>&1 || status=$?
 printf '%s\n' "$status" > "$out/exit.txt"
 echo "V02 exit $status"
-(cd "$out" && sha256sum -- * > SHA256SUMS)
+(cd "$out" && for f in *; do [ -f "$f" ] && sha256sum "$f"; done > SHA256SUMS)
 exit "$status"
 """
 

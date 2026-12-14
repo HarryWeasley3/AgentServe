@@ -247,7 +247,13 @@ def run(out: Path, uuid: str, profile_names: list[str]) -> int:
     v01.verify_source(ROOT / "third_party" / "mini-sglang")
     commit = v01.verify_commit()
     gpu = v01.preflight(uuid)
-    v01.prepare(out, uuid)
+    env = v01.base_env(uuid)
+    # prepare 会加载 FlashInfer 算子并建立真实 CUDA 上下文，必须放在短暂子进程里完成；
+    # 否则本进程残留显存会被调度器的空闲检查判定为"显卡被占用"。
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "v01.py"), "prepare",
+         "--gpu", uuid, "--out", str(out)],
+        cwd=ROOT, env=env, check=True)
     model = v01.prepared_model(out, uuid)
     run_info = {
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
