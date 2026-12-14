@@ -128,10 +128,14 @@ def run_size(size_tokens: int, ops: int, seed: int) -> dict[str, Any]:
         tic = time.perf_counter_ns()
         result = cache.insert_prefix(ids, indices)
         insert_samples.append((time.perf_counter_ns() - tic) / 1e6)
-        assert result.cached_len == 0, result
+        # 第一条上下文新建共享前缀节点（cached_len=0），后续上下文只追加唯
+        # 一尾部（cached_len=SHARED_LEN）；handle 的长度应覆盖整条上下文。
+        assert result.cached_len in (0, SHARED_LEN), result
+        assert result.handle.cached_len == len(ids), result.handle.cached_len
         contexts.append(ids)
 
-    total_tokens = count * CTX_LEN
+    # 共享前缀只缓存一份，因此真实缓存 token 数 = 共享前缀 + 每个上下文的唯一尾部。
+    total_tokens = SHARED_LEN + count * TAIL_LEN
     evictable = cache.evictable_size
     assert evictable == total_tokens, (evictable, total_tokens)
 
