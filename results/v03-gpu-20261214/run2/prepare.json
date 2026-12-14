@@ -1,0 +1,58 @@
+{
+  "measured_at_utc": "2026-12-14T17:49:43Z",
+  "commit": "3d6ff599072acbfd53e126ffdc468e0c1791fdf0",
+  "model": "Qwen/Qwen3-0.6B",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "model_path": "/home/lx/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
+  "weight_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "weight_bytes": 1503300328,
+  "config": {
+    "architectures": [
+      "Qwen3ForCausalLM"
+    ],
+    "attention_bias": false,
+    "attention_dropout": 0.0,
+    "bos_token_id": 151643,
+    "eos_token_id": 151645,
+    "head_dim": 128,
+    "hidden_act": "silu",
+    "hidden_size": 1024,
+    "initializer_range": 0.02,
+    "intermediate_size": 3072,
+    "max_position_embeddings": 40960,
+    "max_window_layers": 28,
+    "model_type": "qwen3",
+    "num_attention_heads": 16,
+    "num_hidden_layers": 28,
+    "num_key_value_heads": 8,
+    "rms_norm_eps": 1e-06,
+    "rope_scaling": null,
+    "rope_theta": 1000000,
+    "sliding_window": null,
+    "tie_word_embeddings": true,
+    "torch_dtype": "bfloat16",
+    "transformers_version": "4.51.0",
+    "use_cache": true,
+    "use_sliding_window": false,
+    "vocab_size": 151936
+  },
+  "kv_bytes_per_token": 114688,
+  "pages": 2048,
+  "ops": {
+    "torch": "2.9.0+cu128",
+    "cuda_runtime": "12.8",
+    "flashinfer": "0.5.3",
+    "device_name": "NVIDIA GeForce RTX 4090",
+    "rmsnorm_max_abs_diff": 0.01554107666015625,
+    "silu_max_abs_diff": 0.028820037841796875
+  },
+  "gpu": {
+    "uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+    "name": "NVIDIA GeForce RTX 4090",
+    "total_mib": 24564,
+    "used_mib": 15,
+    "free_mib": 24197,
+    "driver": "550.144.03",
+    "utilization_pct": 0
+  }
+}

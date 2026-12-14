@@ -1,0 +1,68 @@
+Mini-SGLang 9a91cfafe754aa85daee49998176275667eb58f2
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+Mini-SGLang 9a91cfafe754aa85daee49998176275667eb58f2
+results results/v02-server-20261214T172644Z-9c560d55 commit 3d6ff599072acbfd53e126ffdc468e0c1791fdf0
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+torch 2.9.0+cu128 cuda runtime 12.8 flashinfer 0.5.3
+flashinfer.rmsnorm max_abs_diff 0.01554107666015625
+flashinfer.silu_and_mul max_abs_diff 0.028820037841796875
+Qwen/Qwen3-0.6B c1899de289a04d12100db370d81485cdf75e47ca
+model.safetensors SHA256 f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+BF16 KV bytes/token 114688 KV bytes including dummy page 234995712
+model ready
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix ready in 31.7s
+[v02] radix/S1-multiturn rc=0 wall=37.8s
+[v02] radix/S2-c1 rc=0 wall=20.8s
+[v02] radix/S2-c2 rc=0 wall=31.7s
+[v02] radix/S2-c4 rc=0 wall=60.1s
+[v02] radix/S2-c8 rc=0 wall=46.5s
+[v02] radix/S4-arrivals rc=0 wall=15.1s
+[v02] cleanup radix: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile naive 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile naive ready in 95.9s
+[v02] naive/S1-multiturn rc=0 wall=63.2s
+[v02] naive/S2-c1 rc=0 wall=62.4s
+[v02] naive/S2-c2 rc=0 wall=36.2s
+[v02] naive/S2-c4 rc=0 wall=29.0s
+[v02] naive/S2-c8 rc=0 wall=28.0s
+[v02] naive/S4-arrivals rc=0 wall=17.2s
+[v02] cleanup naive: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix-set 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix-set ready in 40.1s
+[v02] radix-set/S1-multiturn rc=0 wall=14.9s
+[v02] radix-set/S2-c1 rc=0 wall=35.3s
+[v02] radix-set/S2-c2 rc=0 wall=20.2s
+[v02] radix-set/S2-c4 rc=0 wall=22.0s
+[v02] radix-set/S2-c8 rc=0 wall=25.5s
+[v02] radix-set/S4-arrivals rc=0 wall=15.6s
+[v02] cleanup radix-set: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix-heap 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile radix-heap ready in 38.1s
+[v02] radix-heap/S1-multiturn rc=0 wall=23.1s
+[v02] radix-heap/S2-c1 rc=0 wall=32.5s
+[v02] radix-heap/S2-c2 rc=0 wall=24.2s
+[v02] radix-heap/S2-c4 rc=0 wall=28.1s
+[v02] radix-heap/S2-c8 rc=0 wall=11.1s
+[v02] radix-heap/S4-arrivals rc=0 wall=29.3s
+[v02] cleanup radix-heap: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure ready in 24.1s
+[v02] pressure/S3-reuse rc=0 wall=42.1s
+[v02] cleanup pressure: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure-set 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure-set ready in 24.6s
+[v02] pressure-set/S3-reuse rc=0 wall=42.8s
+[v02] cleanup pressure-set: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+GPU {'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure-heap 启动：{'uuid': 'GPU-e4bfc7c6-f546-475b-0999-58541c9b1004', 'name': 'NVIDIA GeForce RTX 4090', 'total_mib': 24564, 'used_mib': 15, 'free_mib': 24197, 'driver': '550.144.03', 'utilization_pct': 0}
+[v02] profile pressure-heap ready in 40.6s
+[v02] pressure-heap/S3-reuse rc=0 wall=56.4s
+[v02] cleanup pressure-heap: {'before_used_mib': 15, 'after_used_mib': 15, 'apps_after': [], 'new_pids': [], 'process_group_stopped': True, 'released': True}
+[v02] summary 已生成

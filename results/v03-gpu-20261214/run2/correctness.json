@@ -1,0 +1,586 @@
+{
+  "run": "v02-server-20261214T174900Z-8ce3349c",
+  "profiles": [
+    "naive",
+    "pressure",
+    "pressure-heap",
+    "pressure-set",
+    "radix",
+    "radix-heap",
+    "radix-set"
+  ],
+  "scenarios": {
+    "S1-multiturn": {
+      "radix": {
+        "summary": {
+          "requests": 7,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 7,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 5,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 5,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 5,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 7,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 5,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 5,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 5,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    },
+    "S2-c1": {
+      "radix": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    },
+    "S2-c2": {
+      "radix": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    },
+    "S2-c4": {
+      "radix": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 16,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    },
+    "S2-c8": {
+      "radix": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 12,
+          "text_equal_ratio": 0.75,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": [
+            {
+              "key": "6f284fc2d9aa6925",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "d04279b09416a078",
+              "right_sha256": "0015a0e27e3e0b24",
+              "left_chars": 272,
+              "right_chars": 313
+            },
+            {
+              "key": "9e55e04f64785402",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "cfa1a4883c890fed",
+              "right_sha256": "0d64042d6777a280",
+              "left_chars": 317,
+              "right_chars": 326
+            },
+            {
+              "key": "a58d772cb6fbf340",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "de493741b61ba42c",
+              "right_sha256": "2e3bff55bf9f2e43",
+              "left_chars": 294,
+              "right_chars": 301
+            },
+            {
+              "key": "e0df5d842310dbdb",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "c39cfe5ac0d6f6eb",
+              "right_sha256": "f8936d62e1866ced",
+              "left_chars": 321,
+              "right_chars": 255
+            }
+          ]
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 18,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 16,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 12,
+          "text_equal_ratio": 0.75,
+          "tokens_equal": 16,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": [
+            {
+              "key": "6f284fc2d9aa6925",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "d04279b09416a078",
+              "right_sha256": "0015a0e27e3e0b24",
+              "left_chars": 272,
+              "right_chars": 313
+            },
+            {
+              "key": "7d86f7f105f2a441",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "c401030c223ae164",
+              "right_sha256": "0ed0a1539523afb2",
+              "left_chars": 258,
+              "right_chars": 269
+            },
+            {
+              "key": "9e55e04f64785402",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "cfa1a4883c890fed",
+              "right_sha256": "b4cba53c2689cd9c",
+              "left_chars": 317,
+              "right_chars": 316
+            },
+            {
+              "key": "e0df5d842310dbdb",
+              "left_tokens": 63,
+              "right_tokens": 63,
+              "left_sha256": "c39cfe5ac0d6f6eb",
+              "right_sha256": "7f9b39c264165f18",
+              "left_chars": 321,
+              "right_chars": 297
+            }
+          ]
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    },
+    "S3-reuse": {
+      "pressure": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 8,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "pressure-heap": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 8,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 8,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 8,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 8,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "pressure-set": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 8,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 8,
+          "text_equal_ratio": 1.0,
+          "tokens_equal": 8,
+          "tokens_equal_ratio": 1.0,
+          "hash_unavailable": 0,
+          "mismatch_examples": []
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 8,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "pressure"
+    },
+    "S4-arrivals": {
+      "radix": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-heap": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 24,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 18,
+          "text_equal_ratio": 0.75,
+          "tokens_equal": 22,
+          "tokens_equal_ratio": 0.9167,
+          "hash_unavailable": 0,
+          "mismatch_examples": [
+            {
+              "key": "1bbcaef6ba137e23",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "118f6c053970954e",
+              "right_sha256": "03b143bdd6d51170",
+              "left_chars": 2307,
+              "right_chars": 2477
+            },
+            {
+              "key": "3c970bb3c072926f",
+              "left_tokens": 16,
+              "right_tokens": 15,
+              "left_sha256": "2cc1b465380e4bd4",
+              "right_sha256": "79c73f44421a6984",
+              "left_chars": 66,
+              "right_chars": 58
+            },
+            {
+              "key": "e3d4d709f52f6359",
+              "left_tokens": 16,
+              "right_tokens": 15,
+              "left_sha256": "2cc1b465380e4bd4",
+              "right_sha256": "79c73f44421a6984",
+              "left_chars": 66,
+              "right_chars": 58
+            },
+            {
+              "key": "e77ff76c24f5eed3",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "7de2b83a7c05049c",
+              "right_sha256": "2244d5d08c9be363",
+              "left_chars": 1843,
+              "right_chars": 2261
+            },
+            {
+              "key": "ed2ad13d642dc70c",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "6fb105f6b831048f",
+              "right_sha256": "cd57ca478ce4965a",
+              "left_chars": 2338,
+              "right_chars": 2077
+            }
+          ]
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "radix-set": {
+        "summary": {
+          "requests": 26,
+          "errors": 0
+        },
+        "compare_to_baseline": {
+          "compared": 24,
+          "missing_left": 0,
+          "missing_right": 0,
+          "text_equal": 18,
+          "text_equal_ratio": 0.75,
+          "tokens_equal": 22,
+          "tokens_equal_ratio": 0.9167,
+          "hash_unavailable": 0,
+          "mismatch_examples": [
+            {
+              "key": "1bbcaef6ba137e23",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "118f6c053970954e",
+              "right_sha256": "03b143bdd6d51170",
+              "left_chars": 2307,
+              "right_chars": 2477
+            },
+            {
+              "key": "3c970bb3c072926f",
+              "left_tokens": 16,
+              "right_tokens": 15,
+              "left_sha256": "2cc1b465380e4bd4",
+              "right_sha256": "79c73f44421a6984",
+              "left_chars": 66,
+              "right_chars": 58
+            },
+            {
+              "key": "e3d4d709f52f6359",
+              "left_tokens": 16,
+              "right_tokens": 15,
+              "left_sha256": "2cc1b465380e4bd4",
+              "right_sha256": "79c73f44421a6984",
+              "left_chars": 66,
+              "right_chars": 58
+            },
+            {
+              "key": "e77ff76c24f5eed3",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "7de2b83a7c05049c",
+              "right_sha256": "eaecfb8787b87d25",
+              "left_chars": 1843,
+              "right_chars": 2076
+            },
+            {
+              "key": "ed2ad13d642dc70c",
+              "left_tokens": 511,
+              "right_tokens": 511,
+              "left_sha256": "6fb105f6b831048f",
+              "right_sha256": "cbf5de017747572f",
+              "left_chars": 2338,
+              "right_chars": 2198
+            }
+          ]
+        },
+        "repeat_consistency": {
+          "repeated_prompts": 0,
+          "inconsistent_prompts": 0,
+          "examples": []
+        }
+      },
+      "baseline": "radix"
+    }
+  }
+}
