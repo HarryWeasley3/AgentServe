@@ -1,6 +1,30 @@
 # AgentServe 进度
 
-**2026-12-14 · V0.1 尚未完成 GPU 验收。** 推理环境确定采用 CPython 3.12.x，已撤销自动回退。部署入口只查找已有的 3.12，缺失时先按 README 单独准备。运行前校验新建或现有虚拟环境，回传时复核实际 Python 版本。CPU 验收及启动脚本仍可使用系统 Python。
+**2026-12-14 · V0.1 共享服务器单卡验收通过。** 在保留原版 Mini-SGLang 的条件下，Qwen3-0.6B 完成三组两轮对话。个人 RTX 3060 尚未实测，需独立验收。服务器已具备进入 V0.2 的条件，下一步是固定负载与预热规则，测量原版引擎的 TTFT、TPOT 和吞吐。
+
+## V01-SERVER-20261214T040331Z-cab8db9b
+
+本次验证目标是确认单卡推理能处理独立会话和带真实历史的追问，并能在退出后释放资源。Windows、GitHub 与 Ubuntu 的实验提交均为 `0c648b80787512d9e5ab80a9aa68b7b1b14833d1`，Mini-SGLang 固定为 `9a91cfafe754aa85daee49998176275667eb58f2`。相对前次失败，明确要求回复不加标点，保留逐字匹配，使用已校验的离线模型快照。上游推理代码和权重均未改动。
+
+| 验收项 | 实测结果 |
+| --- | --- |
+| CPU 与传输 | Windows 和 Ubuntu 各 22 项测试通过。推理的 env、prepare、run 和总退出码均为 0，SCP 回传后核对了提交、退出码、文件清单及 16 个文件的 SHA256。 |
+| 软硬件 | Ubuntu 22.04、RTX 4090 24 GB × 1、驱动 550.144.03、nvcc 12.4、CPython 3.12.12、uv 0.9.30、PyTorch 2.9.0+cu128、FlashInfer 0.5.3、sgl-kernel 0.3.17.post1、Transformers 4.57.3。 |
+| 算子 | BF16 全 1 矩阵乘法求和为 4096。与 FP32 参考值比较，RMSNorm 和 SiLU-and-Mul 的最大绝对误差分别为 0.01554 和 0.02882，均小于 0.05。 |
+| 模型与服务 | Qwen3-0.6B 修订 `c1899de289a04d12100db370d81485cdf75e47ca`。配置匹配，权重 SHA256 为 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`。服务仅监听 `127.0.0.1:1919`，模型路径匹配。 |
+| 真实请求 | 6 次 POST 均返回 HTTP 200，结束原因为 stop。去掉开头的空思考标签和首尾空白，三组依次得到 `OK → 731`、`OK → 482`、`OK → 965`。逐条核对第二轮请求，均携带该组原始回复，追问文本未给出数字。 |
+| 整卡显存 | 启动前 12 MiB，就绪 2,060 MiB，请求后 2,096 MiB，退出后 12 MiB。服务进程启动至停止期间，nvidia-smi 以 250 ms 为目标间隔采样 77 次，观测峰值 2,096 MiB，可能遗漏更短的峰值。 |
+| 资源释放 | 进程组退出，前后均无计算进程。复查服务端口无监听。成功运行的 Python resource_tracker 报告退出时清理 1 个信号量。另两次超时各残留 1 个个人信号量，核对归属、时间和占用后已释放，复查实验时段残留为 0。 |
+
+在已准备缓存的实验机上，按 [README](../README.md) 检查单卡授权与占用，在 Windows 运行 `python scripts/workflow.py --v01-gpu <获授权的完整UUID> --v01-offline`。实际 UUID、依赖清单和完整请求只保存在个人结果目录。单卡使用 CUDA 12.4 工具链，OMP 线程数为 1，MAX_JOBS 为 2。BF16、TP=1、FlashInfer、Radix Cache、页大小 1、2,048 页、最大序列长度 1,024、最大 Prefill 长度 512、并发 1，关闭 CUDA Graph。理论 KV 预算为每 Token 112 KiB，含占位页共 234,995,712 字节。
+
+成功运行共启动一次服务，复用先前的 JIT 编译产物，无额外请求预热。每组开始时清空对话历史，组间保留服务缓存。采样参数为 temperature=0、top_k=1、top_p=1、max_tokens=128，非流式。该结果仅用于功能验收，冷启动一次成功和性能收益均待验证。
+
+本地原始目录为 `results/returned/cpu-20261214T040326Z-41fc519f/` 和 `results/returned/v01-server-20261214T040331Z-cab8db9b/`。核心证据见 `env.json`、`dependencies.txt`、`prepare.json`、`responses.jsonl`、`gpu.csv`、`server.log`、`cleanup.json` 及 `SHA256SUMS`。
+
+## 2026-12-14 · 环境准备
+
+推理环境采用 CPython 3.12.x，已撤销自动回退。部署入口只查找已有的 3.12，缺失时先按 README 单独准备。运行前校验新建或现有虚拟环境，回传时复核实际 Python 版本。CPU 验收及启动脚本仍可使用系统 Python。
 
 Windows 上 uv 锁定的 20 项 CPU 测试通过。另在临时目录中按 Windows 解释器路径离线验证，拒绝了 CPython 3.13.1，成功创建并复用 CPython 3.12.14 环境。本轮复测发现 Windows 上 `patch.dict(os.environ)` 恢复环境时会丢失 Git 需要的空值，改用独立字典模拟环境。
 
@@ -13,9 +37,9 @@ SSH 和两端的 GitHub 访问已恢复。安装前 Windows、GitHub、Ubuntu �
 提交 `ef636395751ccfd681c30fcb9194270d3633a9c0` 已通过 Windows 和 Ubuntu 各 20 项 CPU 测试，回传目录为 `results/returned/cpu-20261214T025509Z-dc846d32`。以下目录均在本地 `results/returned/`，已核对文件清单、SHA256、提交和退出码。
 
 - `v01-server-20261214T025518Z-8daf04ba` 的 PyPI 下载停滞，主动中断安装，env 退出 1。改用清华 PyPI 镜像，四项主要依赖的 wheel 哈希与 PyPI 一致，91 个包通过 uv pip check。
-- `v01-server-20261214T030647Z-910b1e24` 通过 BF16 和 FlashInfer 自检，模型镜像读取超时、重试后进展缓慢。主动停止 prepare，退出 143，显存回落至 12 MiB。改用 ModelScope 的 Qwen/Qwen3-0.6B 仓库预取，逐一比对 Hugging Face 固定修订的元数据。两个 LFS 文件按 SHA256、其余五个文件按 Git blob ID 验证，存入 README 所列个人快照目录。权重大小 1,503,300,328 字节。
+- `v01-server-20261214T030647Z-910b1e24` 通过 BF16 和 FlashInfer 自检，模型镜像读取超时、重试后进展缓慢。主动停止 prepare，退出 143，显存回落至 12 MiB。改用 ModelScope 预取，逐一比对 Hugging Face 固定修订的元数据。两个 LFS 文件按 SHA256、其余五个文件按 Git blob ID 验证，存入 README 所列个人快照目录。权重大小 1,503,300,328 字节。[ModelScope 权重](https://www.modelscope.cn/models/Qwen/Qwen3-0.6B/resolve/d033240f3f8fbdda767f6c43ba6d856b6871eaa6/model.safetensors) · [固定修订文件清单](https://huggingface.co/api/models/Qwen/Qwen3-0.6B/revision/c1899de289a04d12100db370d81485cdf75e47ca?blobs=true)
 - `v01-server-20261214T033602Z-7941b87c` 与 `v01-server-20261214T034307Z-3ab070b4` 均在首个请求等待 300 秒后超时，run 退出 1。期间观察到 RoPE、Prefill、Decode 等 JIT 编译。第二次退出后，复用上游生成的 build.ninja，在个人 TVM FFI 缓存的对应 Radix 目录用虚拟环境的 `ninja -j1 minisgl__radix.so` 编译原版 CPU 扩展。
-- `v01-server-20261214T035536Z-fb8aacdf` 的首个请求返回 HTTP 200，去掉思考标签后得到 `OK.`，与要求的 `OK` 相差一个句点，run 退出 1。三次服务均已停止，整卡显存从启动前 12 MiB 回落至 12 MiB。后续将提示改为明确禁止标点，保留逐字匹配及原始回复。
+- `v01-server-20261214T035536Z-fb8aacdf` 的首个请求返回 HTTP 200，去掉思考标签后得到 `OK.`，与要求的 `OK` 相差一个句点，run 退出 1。三次失败的服务均已停止，整卡显存均回落至启动前的 12 MiB。
 
 ## 2026-12-13 部署记录
 

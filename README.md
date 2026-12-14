@@ -1,6 +1,8 @@
 # AgentServe
 
-AgentServe 研究多轮 Agent 服务中的 KV Cache 管理和 CPU 请求调度。Mini-SGLang 提供推理、分词、调度和 Radix Cache。当前工程在上游之外提供环境检查、版本核对、CPU 测试和实验回传，尚未验证真实推理或性能收益。详见[项目说明](PROJECT_SPEC.md)、[进度](docs/progress.md)及[早期部署记录](docs/experiments/v01.md)。
+AgentServe 研究多轮 Agent 服务中的 KV Cache 管理和 CPU 请求调度。Mini-SGLang 提供推理、分词、调度和 Radix Cache。本项目实现了单卡部署、环境与版本校验、对话验收、显存采样、进程清理和结果回传。
+
+**2026-12-14，V0.1 共享服务器验收通过。** 原版 Mini-SGLang 在单张 RTX 4090 上以 BF16 运行 Qwen3-0.6B，三组两轮对话全部通过。成功运行复用了 JIT 缓存，整卡显存采样峰值为 2,096 MiB，退出后回到启动前的 12 MiB。前两次冷启动请求超时，另一次首轮回复多了句点。详见[验收数据与失败记录](docs/progress.md)、[项目说明](PROJECT_SPEC.md)及[个人设备早期记录](docs/experiments/v01.md)。性能基线与优化收益留待后续实验。
 
 ## 工作方式
 
@@ -77,7 +79,7 @@ printf '%s  %s\n' "$digest" "$archive" | sha256sum -c - &&
 
 #### 运行与验收
 
-共享服务器的真实推理尚未验收。默认运行 `python scripts/workflow.py` 只进行 CPU 验收。以下命令需要先将已审查的本地修复发布到 GitHub，并确认实验室单卡授权有效。先核对 `gpustat` 和 `nvidia-smi` 的输出，再把示例中的占位符替换为获授权的完整 UUID。显卡编号可能变化，请勿只凭编号选择。
+默认运行 `python scripts/workflow.py` 只进行 CPU 验收。运行单卡验收前，确认本地与 GitHub main 同步、实验室单卡授权有效。核对 `gpustat` 和 `nvidia-smi` 的输出，再把示例中的占位符替换为获授权的完整 UUID。显卡编号可能变化，请勿只凭编号选择。
 
 ```powershell
 ssh -F .local/ssh_config -o ForwardAgent=no -o StrictHostKeyChecking=yes agentserve-server "gpustat && nvidia-smi -L && nvidia-smi"
@@ -89,7 +91,7 @@ python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 工作流先核对版本并完成两端 CPU 测试。通过后在服务器个人目录创建唯一的结果目录，依次运行以下三个阶段。任一阶段失败都会停止后续任务，正常返回时会通过 SCP 回传已有日志，核对文件列表、SHA256、提交号和退出码。SSH 中断时须先检查任务和资源是否仍在运行，再按上文的 `--fetch` 方法取回结果，不能直接判定测试通过。
 
 - `env` 使用已安装的 CPython 3.12 在 `.venv-v01` 建立独立环境，支持系统或 uv 管理的解释器。首次创建可用 `AGENTSERVE_PYTHON` 指定 3.12 路径。部署期间禁止自动下载解释器，版本不符时停止并保留现场。实际补丁版本和依赖清单见 `env.json` 与 `dependencies.txt`。实验机的同名命令只输出进程列表，脚本在独立环境中安装 `gpustat==1.1.1` 读取 JSON。每次启动算子测试和推理前，要求指定卡上无计算进程、利用率为零且空闲显存至少 8 GiB。
-- `prepare` 验证单卡 UUID、BF16 矩阵乘法以及 FlashInfer RMSNorm 和 SiLU 的数值结果，随后从 `https://hf-mirror.com` 下载固定修订的 Qwen3-0.6B，校验权重 SHA256 和模型配置。
+- `prepare` 验证单卡 UUID、BF16 矩阵乘法以及 FlashInfer RMSNorm 和 SiLU 的数值结果，随后从缓存或默认镜像 `https://hf-mirror.com` 读取固定修订的 Qwen3-0.6B，校验权重 SHA256 和模型配置。
 - `run` 复核准备记录和权重，只监听 `127.0.0.1:1919`，执行三组串行的两轮对话。每次启动 GPU 阶段前均检查指定显卡，要求至少 8 GiB 空闲显存。结束时只停止本次创建的进程组。若存在新增计算进程或整卡占用高于启动前 512 MiB 以上，结果需人工复核，不能据此判定其他用户的进程属于本项目。
 
 结果保存在 `results/returned/v01-server-<UTC 时间>-<后缀>/`。各阶段的 `*.remote.log`、`*.exit` 可用于定位失败。成功时还应检查 `env.json`、`prepare.json`、`responses.jsonl`、`server.log` 和 `cleanup.json`。`gpu.csv` 依次记录时间、总显存、已用显存、空闲显存（MiB）和 GPU 利用率（%），包含整卡其他进程的影响。原始结果不提交。
