@@ -39,7 +39,17 @@ test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
 test "$(git remote get-url origin)" = "$3"
 test "$(git branch --show-current)" = main
 test -z "$(git status --porcelain)" || { echo 'Remote checkout dirty; inspect it first.'; exit 2; }
-git pull --ff-only origin main
+# GitHub over HTTPS from the shared server is intermittently cut by the network
+# (GnuTLS recv error / HTTP/2 stream reset). Retry with HTTP/1.1 before giving up.
+if [ "$(git rev-parse HEAD)" != "$1" ]; then
+    pulled=0
+    for attempt in 1 2 3 4 5 6; do
+        if git -c http.version=HTTP/1.1 pull --ff-only origin main; then pulled=1; break; fi
+        echo "pull attempt $attempt failed; retrying"
+        sleep 10
+    done
+    if [ "$pulled" -ne 1 ]; then echo 'Could not fetch the published commit'; exit 4; fi
+fi
 test "$(git rev-parse HEAD)" = "$1" || { echo 'Remote commit mismatch'; exit 3; }
 echo "server HEAD=$1"
 out="results/$2"
