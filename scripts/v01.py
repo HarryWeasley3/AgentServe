@@ -1,4 +1,4 @@
-"""AgentServe V0.1 单卡部署验证。面向共享 Ubuntu 服务器与个人 RTX 3060。"""
+"""AgentServe V0.1 共享 Ubuntu 服务器单卡部署验证。"""
 import argparse
 import hashlib
 import http.client
@@ -232,8 +232,8 @@ def visible_device(uuid):
     actual = str(props.uuid).lower().removeprefix("gpu-")
     if actual != uuid.lower().removeprefix("gpu-"):
         raise RuntimeError("PyTorch 可见显卡与授权 UUID 不一致")
-    if "4090" not in props.name and "3060" not in props.name:
-        raise RuntimeError(f"未授权的设备型号 {props.name}")
+    if "RTX 4090" not in props.name:
+        raise RuntimeError(f"V0.1 仅验收服务器 RTX 4090，当前设备为 {props.name}")
     if not torch.cuda.is_bf16_supported():
         raise RuntimeError("当前环境未报告 BF16 支持")
     return props

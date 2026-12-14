@@ -148,10 +148,13 @@ class DeploymentTests(unittest.TestCase):
         torch = Mock()
         torch.cuda.device_count.return_value = 1
         props = torch.cuda.get_device_properties.return_value
-        props.uuid, props.name = GPU[4:], "RTX 4090"
+        props.uuid, props.name = GPU[4:], "NVIDIA GeForce RTX 4090"
         with patch.dict(v01.sys.modules, {"torch": torch}), patch.object(
                 v01.os, "environ", {"CUDA_VISIBLE_DEVICES": GPU}):
             self.assertIs(v01.visible_device(GPU), props)
+            with patch.object(props, "name", "NVIDIA GeForce RTX 3060"):
+                with self.assertRaisesRegex(RuntimeError, "RTX 4090"):
+                    v01.visible_device(GPU)
             props.uuid = "wrong"
             with self.assertRaisesRegex(RuntimeError, "UUID"):
                 v01.visible_device(GPU)

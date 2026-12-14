@@ -96,4 +96,4 @@ python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 结果保存在 `results/returned/v01-server-<UTC 时间>-<后缀>/`。各阶段的 `*.remote.log`、`*.exit` 可用于定位失败。成功时还应检查 `env.json`、`prepare.json`、`responses.jsonl`、`server.log` 和 `cleanup.json`。`gpu.csv` 依次记录时间、总显存、已用显存、空闲显存（MiB）和 GPU 利用率（%），包含整卡其他进程的影响。原始结果不提交。
 
-在已同步的 Linux 环境中，也可用 `python3 scripts/v01.py all --gpu "$GPU_UUID"` 依次运行三个阶段。单独分阶段调用时必须传入相同的 `--out` 目录。手动调用不包含自动回传。个人 RTX 3060 6GB 需另行制定显存预算，当前 8 GiB 检查不适用于该卡。两种设备分别验收。
+在已同步的 Ubuntu 实验机上，也可用 `python3 scripts/v01.py all --gpu "$GPU_UUID"` 依次运行三个阶段。单独分阶段调用时必须传入相同的 `--out` 目录。手动调用不包含自动回传。

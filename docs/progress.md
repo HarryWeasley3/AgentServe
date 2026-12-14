@@ -1,6 +1,6 @@
 # AgentServe 进度
 
-**2026-12-14 · V0.1 共享服务器单卡验收通过。** 在保留原版 Mini-SGLang 的条件下，Qwen3-0.6B 完成三组两轮对话。个人 RTX 3060 尚未实测，需独立验收。服务器已具备进入 V0.2 的条件，下一步是固定负载与预热规则，测量原版引擎的 TTFT、TPOT 和吞吐。
+**2026-12-14 · V0.1 验收完成。** 原版 Mini-SGLang 在共享服务器的单张 RTX 4090 上运行 Qwen3-0.6B，三组两轮对话全部通过。GPU 实验与验收范围已统一为服务器单卡。V0.2 的下一步是固定负载与预热规则，测量原版引擎的 TTFT、TPOT 和吞吐。
 
 ## V01-SERVER-20261214T040331Z-cab8db9b
 
@@ -18,7 +18,11 @@
 
 在已准备缓存的实验机上，按 [README](../README.md) 检查单卡授权与占用，在 Windows 运行 `python scripts/workflow.py --v01-gpu <获授权的完整UUID> --v01-offline`。实际 UUID、依赖清单和完整请求只保存在个人结果目录。单卡使用 CUDA 12.4 工具链，OMP 线程数为 1，MAX_JOBS 为 2。BF16、TP=1、FlashInfer、Radix Cache、页大小 1、2,048 页、最大序列长度 1,024、最大 Prefill 长度 512、并发 1，关闭 CUDA Graph。理论 KV 预算为每 Token 112 KiB，含占位页共 234,995,712 字节。
 
-成功运行共启动一次服务，复用先前的 JIT 编译产物，无额外请求预热。每组开始时清空对话历史，组间保留服务缓存。采样参数为 temperature=0、top_k=1、top_p=1、max_tokens=128，非流式。该结果仅用于功能验收，冷启动一次成功和性能收益均待验证。
+成功运行共启动一次服务，复用先前的 JIT 编译产物，无额外请求预热。每组开始时清空对话历史，组间保留服务缓存。采样参数为 temperature=0、top_k=1、top_p=1、max_tokens=128，非流式。该结果仅用于功能验收，尚未验证空 JIT 缓存下的首次启动和性能收益。
+
+复核 `responses.jsonl` 时，按每条记录的 `(end_unix - start_unix) × 1000` 计算客户端从发出请求到完成回复校验的耗时。首个请求为 1,223.41 ms，随后五次为 77.14–116.08 ms，中位数 89.87 ms。不同轮次的输入和输出长度不同，只有一次服务启动，无法据此归因于 JIT 或前缀缓存。固定版 `server/api_server.py` 在非流式路径中将 `usage` 写为零，`finish_reason` 固定为 `stop`。这些字段无法证明实际生成长度或停止原因。
+
+V0.2 首先在同一组固定多轮输入上对照上游 `--cache-type naive` 和 `--cache-type radix`。前者不复用跨请求前缀，仍保留单次生成所需的 KV Cache。两组分别记录首个请求，再用相同规则预热并重复测量。按请求记录调度器实际采用的前缀长度和新增 Prefill Token 数，同时测量流式首个非空内容的到达时间。引擎首 Token 时间和输出 Token 数需在引擎侧单独记录，不能用流式消息条数替代。
 
 本地原始目录为 `results/returned/cpu-20261214T040326Z-41fc519f/` 和 `results/returned/v01-server-20261214T040331Z-cab8db9b/`。核心证据见 `env.json`、`dependencies.txt`、`prepare.json`、`responses.jsonl`、`gpu.csv`、`server.log`、`cleanup.json` 及 `SHA256SUMS`。
 
