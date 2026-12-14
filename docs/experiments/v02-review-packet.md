@@ -52,9 +52,13 @@ GPU 实验需要获授权的单卡。完整命令与可选的档位参数见 `RE
 
 负收益在 `docs/experiments/v02-baseline.md` 6.8 节末段与表格（`results/v02-repeat-20261214/{b5a442e0,e8c9dfbc}/summary.json` 的 `scenarios.reuse-radix.S3-reuse.client`）。chunked prefill 的实例可以直接在 `results/returned/v02-server-20261214T074723Z-e8219d74/profiles/radix/scheduler.jsonl` 里搜 uid 47 的 `schedule` 事件，会看到 `[47, 1018, 5, 1023]` 与 `[47, 13, 1023, 1036]` 两段。
 
-### 3.5 快照完整性
+### 3.5 快照完整性与两份产物的区别
 
-`results/v02-repeat-20261214/<后缀>/` 每次 10 个文件，`hashes.txt` 是对同一目录内其余 9 个文件重算的 SHA256 清单（可用 `sha256sum -c` 或 Python 复算，本轮已复算全部匹配）。`SHA256SUMS` 是远端工作流对**回传目录全部文件**生成的清单，共 9 项；与快照逐项对比会看到两处差异，都是预期的：`run.remote.log` 不在快照里（体积大，保留在本地 `results/returned/` 的完整目录），而 `SHA256SUMS` 自身列在清单里属于自引用。其余 7 项（`commit.txt`、`exit.txt`、`model-path.txt`、`prepare.json`、`run.json`、`summary.json`、`summary.md`）在快照中都能直接核对；`correctness.json`/`correctness.md`/`hashes.txt` 是本地分析产物，不在远端清单里，由 `hashes.txt` 自行覆盖。
+这里有两份不同的产物，核对时不要混淆。**回传目录** `results/returned/<运行>/` 是远端工作流的原始产出，受该目录 `SHA256SUMS` 覆盖，其中 `summary.json`/`summary.md` 是最初那次分析的结果；**仓库快照** `results/v02-baseline-20261214T074723Z-e8219d74/` 与 `results/v02-repeat-20261214/<后缀>/` 是入库的轻量副本，其中 `summary.json`/`summary.md` 已按整改后的口径重算（因为命中率等数字变了），并在目录内 `hashes.txt` 记录自己的校验和。也就是说：快照里的 `summary.json` 与回传目录里的同名文件**内容不同**，这是刻意为之，重算逻辑见 `scripts/v02_recompute.py`（默认只预览，`--write` 才落盘）。
+
+`results/v02-repeat-20261214/<后缀>/` 每次 10 个文件，`hashes.txt` 对该目录内其余 9 个文件给出 SHA256（本轮已复算全部匹配，且文件统一为 LF 以与 `.gitattributes` 的 `eol=lf` 一致，避免克隆后哈希失效）。回传目录的 `SHA256SUMS` 共 9 项，与快照逐项对比会看到两处差异，都是预期的：`run.remote.log` 不在快照里（体积大），而 `SHA256SUMS` 自身列在清单里属于自引用。其余 7 项（`commit.txt`、`exit.txt`、`model-path.txt`、`prepare.json`、`run.json`、`summary.json`、`summary.md`）在快照中都能按回传哈希核对到**原始版本**位于回传目录；`correctness.json`/`correctness.md`/`hashes.txt` 是本地分析产物，不在远端清单里。
+
+需要如实记录一处整改前就存在的偏差：首轮 `e8219d74` 的回传 `SHA256SUMS` 里 `summary.json`/`summary.md` 两项与回传目录中的实际文件不匹配，原因是在提交 `1feda56` 时快照就已用后续版本分析器重新生成过（`analyze()` 会写入当前时间戳，内容等价但字节不同）。其余四次运行的回传产物本轮已核对，`SHA256SUMS` 除自引用项外全部匹配。
 
 ## 4. 本轮明确未验证的五项
 

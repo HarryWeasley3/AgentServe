@@ -3,7 +3,7 @@
 - 提交：`b8fec768192f1c17dd6a73bed24d8b98a9d41b7f`
 - GPU UUID：`GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`
 - 显卡：NVIDIA GeForce RTX 4090，驱动 550.144.03，启动前整卡已用 15 MiB / 24564 MiB
-- 汇总时间：2026-12-14T11:42:07Z（UTC）
+- 汇总时间：2026-12-14T11:50:56Z（UTC）
 
 ## 档位 reuse-naive
 

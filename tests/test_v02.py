@@ -612,6 +612,59 @@ class AnalyzeTests(unittest.TestCase):
             self.assertIn("error", summary["profiles"]["radix"])
 
 
+class RecomputeTests(unittest.TestCase):
+    """`scripts/v02_recompute.py` 刷新聚合摘要时的行为。
+
+    它处理的目录里 `summary.json` 受回传 `SHA256SUMS` 覆盖，因此默认必须只预览、
+    不落盘；只有显式 `--write` 才覆盖。这条约束是防止"重算顺手改掉原始产物、
+    导致 SHA256SUMS 再也无法校验"。
+    """
+
+    def test_preview_leaves_summary_untouched_and_write_updates_it(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import v02_recompute
+
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            profile_dir = out / "profiles" / "radix"
+            scenario_dir = profile_dir / "scenarios" / "S1"
+            scenario_dir.mkdir(parents=True)
+            key = v02_probe.request_key([1, 2])
+            events = [
+                {"e": "boot", "t": 0.0, "num_pages": 8, "page_size": 1},
+                {"e": "arrive", "t": 1.0, "uid": 0, "key": key, "input_len": 2,
+                 "max_tokens": 3},
+                {"e": "schedule", "t": 1.1, "phase": "prefill", "n": 1, "dt": 0.001,
+                 "reqs": [[0, 2, 0, 2]]},
+                {"e": "match", "t": 1.05, "uid": 0, "matched": 1, "dt": 0.0005},
+                {"e": "token", "t": 1.4, "uid": 0, "tok": 9, "finished": 1},
+            ]
+            (profile_dir / "scheduler.jsonl").write_text(
+                "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            (scenario_dir / "client.jsonl").write_text(json.dumps({
+                "scenario": "S1", "index": 1, "key": key, "input_len": 2,
+                "max_tokens": 3, "ntokens": 1, "ttft_ms": 50.0, "tpot_ms": 5.0,
+                "e2e_ms": 60.0, "error": None,
+            }) + "\n", encoding="utf-8")
+            (scenario_dir / "bench.json").write_text(
+                json.dumps({"scenario": "S1", "wall_s": 2.0, "requests": 1,
+                            "errors": 0}), encoding="utf-8")
+            (profile_dir / "profile.json").write_text(
+                json.dumps({"config": {"cache_type": "radix"}}), encoding="utf-8")
+            original = json.dumps({"scenarios": {"radix": {"S1": {"engine": {
+                "cache_hit_ratio": 0.5, "engine_tokens": 9}}}}}, indent=2) + "\n"
+            (out / "summary.json").write_text(original, encoding="utf-8")
+
+            self.assertEqual(v02_recompute.recompute(out, report=False, write=False), 0)
+            self.assertEqual((out / "summary.json").read_text(encoding="utf-8"), original)
+
+            self.assertEqual(v02_recompute.recompute(out, report=False, write=True), 0)
+            updated = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            engine = updated["scenarios"]["radix"]["S1"]["engine"]
+            self.assertEqual(engine["engine_tokens"], 1)
+            self.assertAlmostEqual(engine["cache_hit_ratio"], 0.5)
+
+
 class ConfigTests(unittest.TestCase):
     def test_profiles_have_expected_scenarios(self):
         import v02
