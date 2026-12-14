@@ -89,6 +89,21 @@ PROFILES = {
                  "scenarios": [{"name": "S3-reuse", "kind": "reuse", "contexts": 8,
                                 "context_tokens": 1024, "repeats": 3, "max_tokens": 64,
                                 "seed": 303}]},
+    # V0.3 候选改进档位（运行期注册，不改 third_party/mini-sglang）：
+    # radix-set 增量维护可淘汰叶子集合但仍重建堆；radix-heap 再加持久化惰性堆。
+    # 场景与 radix / pressure 完全一致，才能把差异归因到缓存实现本身。
+    "radix-set": {"cache_type": "radix-set", "num_pages": 16384,
+                  "scenarios": BASE_SCENARIOS},
+    "radix-heap": {"cache_type": "radix-heap", "num_pages": 16384,
+                   "scenarios": BASE_SCENARIOS},
+    "pressure-set": {"cache_type": "radix-set", "num_pages": 2048,
+                     "scenarios": [{"name": "S3-reuse", "kind": "reuse", "contexts": 8,
+                                    "context_tokens": 1024, "repeats": 3,
+                                    "max_tokens": 64, "seed": 303}]},
+    "pressure-heap": {"cache_type": "radix-heap", "num_pages": 2048,
+                      "scenarios": [{"name": "S3-reuse", "kind": "reuse", "contexts": 8,
+                                     "context_tokens": 1024, "repeats": 3,
+                                     "max_tokens": 64, "seed": 303}]},
 }
 
 

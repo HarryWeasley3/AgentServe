@@ -671,7 +671,9 @@ class ConfigTests(unittest.TestCase):
 
         self.assertEqual(set(v02.PROFILES),
                          {"radix", "naive", "radix-ns", "pressure",
-                          "reuse-radix", "reuse-naive"})
+                          "reuse-radix", "reuse-naive",
+                          "radix-set", "radix-heap",
+                          "pressure-set", "pressure-heap"})
         names = [scenario["name"] for scenario in v02.PROFILES["radix"]["scenarios"]]
         for expected in ("S1-multiturn", "S2-c1", "S2-c2", "S2-c4", "S2-c8", "S4-arrivals"):
             self.assertIn(expected, names)
@@ -846,3 +848,38 @@ class WorkflowCpuTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ProbeV03Tests(unittest.TestCase):
+    def test_evict_records_candidate_counters_when_prefix_cache_exposes_stats(self):
+        import v02_probe
+
+        class StatsPrefixCache(FakePrefixCache):
+            def __init__(self):
+                self.calls = 0
+                self.size_info = type("Info", (), {"evictable_size": 100,
+                                                   "protected_size": 5})()
+
+            def stats(self):
+                self.calls += 1
+                return {"candidates": 7, "heap_len": 9,
+                        "pushes": 10 * self.calls, "refreshes": 2 * self.calls,
+                        "stale_pops": 1 * self.calls, "compactions": self.calls - 1}
+
+        scheduler = FakeScheduler()
+        scheduler.cache_manager.prefix_cache = StatsPrefixCache()
+        events: list[dict] = []
+        v02_probe.install(scheduler, lambda event, **fields: events.append({"e": event, **fields}))
+        scheduler.cache_manager._allocate(99)
+        evict = next(event for event in events if event["e"] == "evict")
+        for key in ("candidates", "heap_len", "heap_pushes", "heap_refreshes",
+                    "heap_stale_pops", "heap_compactions", "evictable_before"):
+            self.assertIn(key, evict)
+
+    def test_evict_records_plain_fields_without_stats(self):
+        scheduler = FakeScheduler()
+        events: list[dict] = []
+        v02_probe.install(scheduler, lambda event, **fields: events.append({"e": event, **fields}))
+        scheduler.cache_manager._allocate(99)
+        evict = next(event for event in events if event["e"] == "evict")
+        self.assertNotIn("candidates", evict)
+        self.assertIn("dt", evict)

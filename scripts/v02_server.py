@@ -33,6 +33,12 @@ def main() -> int:
     from minisgl.utils import init_logger
 
     logger = init_logger(__name__, "initializer")
+    # V0.3 候选缓存类型（radix-set / radix-heap）必须在 parse_args 校验 choices 之前
+    # 注册进上游的缓存工厂；注册只在运行期发生，upstream 源码保持不变。
+    if any(item in ("radix-set", "radix-heap") for item in sys.argv[1:]):
+        import v03_cache
+
+        v03_cache.register_cache_types()
     server_args, run_shell = parse_args(sys.argv[1:], False)
     if run_shell:
         raise SystemExit("v02_server 不支持 --shell-mode")

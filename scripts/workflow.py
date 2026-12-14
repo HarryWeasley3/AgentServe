@@ -125,6 +125,35 @@ echo "V02 CPU microbenchmark exit $status"
 exit "$status"
 """
 
+REMOTE_V03_CPU = r"""
+set -eu
+umask 077
+cd "$HOME/projects/AgentServe"
+test "$(git rev-parse HEAD)" = "$1"
+test -z "$(git status --porcelain)"
+export PATH="$HOME/projects/AgentServe/.venv-v01/bin:$HOME/.local/bin:$PATH"
+export CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
+unset PYTHONPATH VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+out="results/$2"
+mkdir "$out"
+git rev-parse HEAD > "$out/commit.txt"
+status=0
+echo "Starting V0.3 correctness verification ($out)"
+verify_status=0
+.venv-v01/bin/python scripts/v03_verify.py --out "$out" >"$out/verify.remote.log" 2>&1 || verify_status=$?
+printf '%s\n' "$verify_status" > "$out/verify.exit"
+echo "Starting V0.3 CPU microbenchmark ($out)"
+cpu_status=0
+.venv-v01/bin/python scripts/v03_cpu.py --out "$out" >"$out/cpu.remote.log" 2>&1 || cpu_status=$?
+printf '%s\n' "$cpu_status" > "$out/cpu.exit"
+if [ "$verify_status" -ne 0 ]; then status="$verify_status"; elif [ "$cpu_status" -ne 0 ]; then status="$cpu_status"; fi
+printf '%s\n' "$status" > "$out/exit.txt"
+echo "V03 correctness exit $verify_status; CPU exit $cpu_status"
+(cd "$out" && for f in *; do [ -f "$f" ] && sha256sum "$f"; done > SHA256SUMS)
+exit "$status"
+"""
+
+
 REMOTE_V02 = r"""
 set -eu
 umask 077
@@ -319,6 +348,54 @@ def verify_v02(dest, head, status, uuid):
                 raise ValueError(f"{pdir.name}/{sdir.name} incomplete or had errors")
 
 
+def run_v03_cpu(head) -> int:
+    name = time.strftime("v03-cpu-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
+    print("Remote V0.3 CPU job", name, flush=True)
+    proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
+                           f"bash -s -- {head} {name}"],
+                          input=REMOTE_V03_CPU.encode("ascii"))
+    if proc.returncode == 255:
+        raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
+    dest = fetch(name)
+    if proc.returncode:
+        print("V0.3 CPU job exited", proc.returncode, "; results kept at", dest,
+              file=sys.stderr)
+        return proc.returncode
+    verify_v03_cpu(dest, head, proc.returncode)
+    if published() != head:
+        raise SystemExit("Branch changed during V0.3 CPU job")
+    print("Verified V0.3 CPU transfer, commit, checksums and payload")
+    return 0
+
+
+def verify_v03_cpu(dest, head, status):
+    manifest = {}
+    for line in (dest / "SHA256SUMS").read_text().splitlines():
+        digest, _, name = line.partition("  ")
+        if name:
+            manifest[name] = digest
+    manifest.pop("SHA256SUMS", None)
+    present = sorted(p.name for p in dest.iterdir()
+                     if p.is_file() and p.name != "SHA256SUMS")
+    if sorted(manifest) != present:
+        raise ValueError("V0.3 CPU result file list mismatch")
+    for name in present:
+        if manifest[name] != v01.file_sha256(dest / name):
+            raise ValueError(f"V0.3 CPU checksum mismatch: {name}")
+    if (dest / "commit.txt").read_text().strip() != head or int((dest / "exit.txt").read_text()) != status:
+        raise ValueError("V0.3 CPU commit or exit status mismatch")
+    verify = json.loads((dest / "verify.json").read_text(encoding="utf-8"))
+    if not verify.get("passed") or not verify.get("differential", {}).get("passed"):
+        raise ValueError("V0.3 correctness verification failed")
+    cpu = json.loads((dest / "cpu.json").read_text(encoding="utf-8"))
+    if (cpu.get("meta", {}).get("page_size") != 1
+            or cpu.get("meta", {}).get("device") != "cpu"
+            or not cpu.get("results")):
+        raise ValueError("Unexpected V0.3 CPU microbenchmark payload")
+    if not (dest / "cpu.md").stat().st_size:
+        raise ValueError("Empty V0.3 CPU microbenchmark markdown")
+
+
 def run_cpu_bench(head) -> int:
     name = time.strftime("v02-cpu-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
     print("Remote V0.2 CPU microbenchmark", name, flush=True)
@@ -404,6 +481,8 @@ def main():
     mode.add_argument("--v02-gpu", metavar="GPU_UUID", help="Run V0.2 after CPU checks on this authorized GPU")
     mode.add_argument("--v02-cpu", action="store_true",
                       help="Run the V0.2 CPU prefix-cache microbenchmark after CPU checks")
+    mode.add_argument("--v03-cpu", action="store_true",
+                      help="Run the V0.3 correctness check and eviction microbenchmark after CPU checks")
     args.add_argument("--v01-offline", action="store_true",
                       help="Use the server's installed packages and verified model cache for V0.1")
     args.add_argument("--v02-offline", action="store_true",
@@ -454,6 +533,8 @@ def main():
         return run_v01(head, opts.v01_gpu, offline=opts.v01_offline)
     if proc.returncode == 0 and opts.v02_cpu:
         return run_cpu_bench(head)
+    if proc.returncode == 0 and opts.v03_cpu:
+        return run_v03_cpu(head)
     if proc.returncode == 0 and opts.v02_gpu:
         return run_v02(head, opts.v02_gpu, opts.v02_profiles, offline=opts.v02_offline,
                        trace=opts.v02_trace)

@@ -27,6 +27,13 @@ def run_probed_scheduler(args, ack_queue):
 
     logger = init_logger(__name__)
 
+    # V0.3：若请求使用候选缓存类型（radix-set / radix-heap），在运行期把候选类
+    # 注册进上游的缓存工厂。上游源码保持不动，--cache-type radix 仍是原版实现。
+    if getattr(args, "cache_type", "radix") in ("radix-set", "radix-heap"):
+        import v03_cache
+
+        v03_cache.register_cache_types()
+
     class ProbeScheduler(Scheduler):
         def __init__(self, config):
             super().__init__(config)

@@ -207,12 +207,36 @@ def install(scheduler: Any, record: Record) -> None:
 
     def allocate(needed_pages: int) -> Any:
         free_before = int(len(cache.free_slots))
+        prefix_cache = getattr(cache, "prefix_cache", None)
+        will_evict = needed_pages > free_before
+        # 只在确实要淘汰时才取候选结构的统计，避免给候选档位的每次普通分配都
+        # 加一次 stats() 调用，污染原版与候选之间的测量口径。
+        stats_before = (prefix_cache.stats()
+                        if will_evict and hasattr(prefix_cache, "stats") else None)
+        info_before = prefix_cache.size_info if will_evict and prefix_cache is not None else None
         start = time.perf_counter()
         output = original_allocate(needed_pages)
         cost = time.perf_counter() - start
-        if needed_pages > free_before:
-            record("evict", needed=int(needed_pages), free_before=free_before,
-                   free_after=int(len(cache.free_slots)), dt=cost)
+        if will_evict:
+            fields = {"needed": int(needed_pages), "free_before": free_before,
+                      "free_after": int(len(cache.free_slots)), "dt": cost}
+            # V0.3 候选缓存实现的额外观测：淘汰前后的可淘汰规模、被淘汰 token 数
+            # 与候选结构的内部计数。原版没有 stats()，字段保持缺省。
+            if stats_before is not None and info_before is not None:
+                stats_after = prefix_cache.stats()
+                info_after = prefix_cache.size_info
+                fields.update(
+                    evicted_tokens=int(info_before.evictable_size - info_after.evictable_size),
+                    evictable_before=int(info_before.evictable_size),
+                    evictable_after=int(info_after.evictable_size),
+                    candidates=int(stats_after.get("candidates", stats_before.get("candidates", 0))),
+                    heap_len=int(stats_after.get("heap_len", 0)),
+                    heap_pushes=int(stats_after.get("pushes", 0) - stats_before.get("pushes", 0)),
+                    heap_refreshes=int(stats_after.get("refreshes", 0) - stats_before.get("refreshes", 0)),
+                    heap_stale_pops=int(stats_after.get("stale_pops", 0) - stats_before.get("stale_pops", 0)),
+                    heap_compactions=int(stats_after.get("compactions", 0) - stats_before.get("compactions", 0)),
+                )
+            record("evict", **fields)
         return output
 
     cache._allocate = allocate
