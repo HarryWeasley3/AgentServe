@@ -41,6 +41,8 @@ CPU 微基准的目标是把淘汰成本拆成"树遍历、建堆、节点弹出
 
 候选集实现（包括 `heap` 的堆内容）在每次 CPU 实验的计时之后都由 `check_integrity()` 检查，所有行的 `consistent` 均为"是"。
 
+另有一条流程失败记录需要保留：第一次 `workflow.py --v03-cpu`（运行目录 `v03-cpu-20261214T141309Z-dcae886d`）在远端 verify 和 cpu 都退出 0、结果已回传后，本地校验器按旧的 `cpu.json` payload 结构期待 `results` 字段而抛出 `ValueError`；这是本地校验器缺陷，不是实验结果失败。修正 `verify_v03_cpu`（检查 `meta`、`scale` 和每行 `orig.evict_ms.count`）后，对同一回传目录重新校验通过，没有改动远端基准数据；对应修复提交为 `8a55ad0`。仓库里的 `results/v03-cpu-20261214/` 是该目录的轻量副本。
+
 ## 4. 规模与单次淘汰量的分项结果
 
 以下数字来自 `results/returned/v03-cpu-20261214T141309Z-dcae886d/cpu.json`，是 5 次重复的 p50，单位毫秒。`orig 完整` 是原版 `evict()` 的完整耗时；`orig 遍历` 是单独调 `_collect_leave_nodes_for_evict()` 的时间；`orig 建堆` 是单独 `heapq.heapify` 的时间；`弹出/删除≈` 是完整减去前两项的差值，包含逐节点出堆、删除父边、父节点回堆和 `torch.cat`，因分项来自不同调用、只作量级参考。
