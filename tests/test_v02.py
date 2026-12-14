@@ -642,6 +642,9 @@ class WorkflowCpuTests(unittest.TestCase):
         (out / "exit.txt").write_text("0\n", encoding="utf-8")
         lines = [f"{workflow.v01.file_sha256(path)}  {path.name}"
                  for path in sorted(out.iterdir())]
+        # 远端清单用 `sha256sum` 生成时会把刚创建的空 SHA256SUMS 自己也算进去，
+        # 校验端需要容忍这一行。
+        lines.append(f"{workflow.v01.file_sha256(out / 'SHA256SUMS')}  SHA256SUMS")
         (out / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def test_verify_cpu_accepts_complete_manifest(self):

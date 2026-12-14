@@ -345,6 +345,7 @@ def verify_cpu(dest, head, status):
         digest, _, name = line.partition("  ")
         if name:
             manifest[name] = digest
+    manifest.pop("SHA256SUMS", None)
     present = sorted(p.name for p in dest.iterdir()
                      if p.is_file() and p.name != "SHA256SUMS")
     if sorted(manifest) != present:
