@@ -333,8 +333,12 @@ def smoke(model, log):
     # 每组先独立发送第一轮，再把真实回复带入追问。不同代号可检查串话。
     for case, code in enumerate(("731", "482", "965"), 1):
         history = []
-        for turn, prompt in enumerate((f"Remember the code {code}. Reply only OK. /no_think",
-                                       "What was the code? Reply with only the digits. /no_think"), 1):
+        prompts = (
+            f"Remember the code {code} for my next question. "
+            "Reply with exactly two uppercase letters, without punctuation: OK\n/no_think",
+            "What was the code? Reply with exactly three digits, without punctuation.\n/no_think",
+        )
+        for turn, prompt in enumerate(prompts, 1):
             history.append({"role": "user", "content": prompt})
             data = dict(model=model, messages=history, max_tokens=128, temperature=0,
                         top_k=1, top_p=1.0, stream=False)

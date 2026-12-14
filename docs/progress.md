@@ -6,7 +6,16 @@ Windows 上 uv 锁定的 20 项 CPU 测试通过。另在临时目录中按 Wind
 
 SSH 和两端的 GitHub 访问已恢复。安装前 Windows、GitHub、Ubuntu 均指向 `48d4dd066f79622f603bb693850580fc8b5e07ce`。服务器直连 GitHub Releases 下载缓慢，主动中止本次下载，按 README 备用流程在本地下载 Linux 包，经 SCP 回传并在两端核对 SHA256。uv 0.9.30 已在服务器个人目录离线安装 CPython 3.12.12，实测可导入 ssl，系统 Python 为 3.10.12。
 
-实验机的 `gpustat --json` 输出进程列表，导致 JSON 解析失败。用个人环境的 gpustat 1.1.1 已验证可读出四张卡的 UUID 与利用率。部署入口将复核指定卡的利用率、计算进程和空闲显存。下一步发布修复，核对三端版本及 CPU 回传结果，再运行单卡验收。CUDA 兼容性和六次真实响应仍待实测。个人 3060 单独验收。
+实验机的 `gpustat --json` 输出进程列表，导致 JSON 解析失败。用个人环境的 gpustat 1.1.1 已验证可读出四张卡的 UUID 与利用率。部署入口复核指定卡的利用率、计算进程和空闲显存。
+
+### 2026-12-14 · 首次真实部署与失败记录
+
+提交 `ef636395751ccfd681c30fcb9194270d3633a9c0` 已通过 Windows 和 Ubuntu 各 20 项 CPU 测试，回传目录为 `results/returned/cpu-20261214T025509Z-dc846d32`。以下目录均在本地 `results/returned/`，已核对文件清单、SHA256、提交和退出码。
+
+- `v01-server-20261214T025518Z-8daf04ba` 的 PyPI 下载停滞，主动中断安装，env 退出 1。改用清华 PyPI 镜像，四项主要依赖的 wheel 哈希与 PyPI 一致，91 个包通过 uv pip check。
+- `v01-server-20261214T030647Z-910b1e24` 通过 BF16 和 FlashInfer 自检，模型镜像读取超时、重试后进展缓慢。主动停止 prepare，退出 143，显存回落至 12 MiB。改用 ModelScope 的 Qwen/Qwen3-0.6B 仓库预取，逐一比对 Hugging Face 固定修订的元数据。两个 LFS 文件按 SHA256、其余五个文件按 Git blob ID 验证，存入 README 所列个人快照目录。权重大小 1,503,300,328 字节。
+- `v01-server-20261214T033602Z-7941b87c` 与 `v01-server-20261214T034307Z-3ab070b4` 均在首个请求等待 300 秒后超时，run 退出 1。期间观察到 RoPE、Prefill、Decode 等 JIT 编译。第二次退出后，复用上游生成的 build.ninja，在个人 TVM FFI 缓存的对应 Radix 目录用虚拟环境的 `ninja -j1 minisgl__radix.so` 编译原版 CPU 扩展。
+- `v01-server-20261214T035536Z-fb8aacdf` 的首个请求返回 HTTP 200，去掉思考标签后得到 `OK.`，与要求的 `OK` 相差一个句点，run 退出 1。三次服务均已停止，整卡显存从启动前 12 MiB 回落至 12 MiB。后续将提示改为明确禁止标点，保留逐字匹配及原始回复。
 
 ## 2026-12-13 部署记录
 

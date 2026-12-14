@@ -175,11 +175,19 @@ def verify_v01(dest, head, status, uuid):
         raise ValueError("Incomplete V0.1 responses")
 
 
-def run_v01(head, uuid):
+def run_v01(head, uuid, *, offline=False):
     name = time.strftime("v01-server-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
     print("Remote V0.1 job", name, flush=True)
+    script = REMOTE_V01
+    if offline:
+        # 仅复用这台机器上已校验的快照。prepare 仍会复核模型配置和权重。
+        script = (
+            f'export HF_HOME="$HOME/.cache/agentserve/hf-verified-{v01.REV[:8]}"\n'
+            'export HF_HUB_CACHE="$HF_HOME/hub" HF_HUB_OFFLINE=1 UV_OFFLINE=1\n'
+            + script
+        )
     proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
-                           f"bash -s -- {head} {name} {uuid}"], input=REMOTE_V01.encode("ascii"))
+                           f"bash -s -- {head} {name} {uuid}"], input=script.encode("ascii"))
     if proc.returncode == 255:
         raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
     dest = fetch(name)
@@ -196,8 +204,12 @@ def main():
     mode = args.add_mutually_exclusive_group()
     mode.add_argument("--fetch", metavar="RESULT_DIRECTORY")
     mode.add_argument("--v01-gpu", metavar="GPU_UUID", help="Run V0.1 after CPU checks on this authorized GPU")
+    args.add_argument("--v01-offline", action="store_true",
+                      help="Use the server's installed packages and verified model cache for V0.1")
     args.add_argument("--deploy-key", action="store_true", help="Use configured github-agentserve alias")
     opts = args.parse_args()
+    if opts.v01_offline and not opts.v01_gpu:
+        args.error("--v01-offline requires --v01-gpu")
     if opts.v01_gpu and not v01.UUID_RE.fullmatch(opts.v01_gpu):
         args.error("--v01-gpu requires one authorized GPU UUID")
     if opts.fetch:
@@ -227,7 +239,7 @@ def main():
         raise SystemExit("Branch changed during test")
     print("Verified commit, remote exit and SHA256. CPU exit", proc.returncode)
     if proc.returncode == 0 and opts.v01_gpu:
-        return run_v01(head, opts.v01_gpu)
+        return run_v01(head, opts.v01_gpu, offline=opts.v01_offline)
     return proc.returncode
 
 

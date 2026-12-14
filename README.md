@@ -84,6 +84,8 @@ ssh -F .local/ssh_config -o ForwardAgent=no -o StrictHostKeyChecking=yes agentse
 python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 ```
 
+在已完成依赖安装和模型预取的实验机上，可在上述命令末尾追加 `--v01-offline`。该选项仅对远程 uv 与 Hugging Face 生效，版本同步仍需 GitHub。它从 `~/.cache/agentserve/hf-verified-c1899de2/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca/` 读取已核对的 7 个文件，仍执行算子、权重和配置检查。首次安装可在服务器个人环境中设置 `UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple` 后运行下文的分阶段命令。
+
 工作流先核对版本并完成两端 CPU 测试。通过后在服务器个人目录创建唯一的结果目录，依次运行以下三个阶段。任一阶段失败都会停止后续任务，正常返回时会通过 SCP 回传已有日志，核对文件列表、SHA256、提交号和退出码。SSH 中断时须先检查任务和资源是否仍在运行，再按上文的 `--fetch` 方法取回结果，不能直接判定测试通过。
 
 - `env` 使用已安装的 CPython 3.12 在 `.venv-v01` 建立独立环境，支持系统或 uv 管理的解释器。首次创建可用 `AGENTSERVE_PYTHON` 指定 3.12 路径。部署期间禁止自动下载解释器，版本不符时停止并保留现场。实际补丁版本和依赖清单见 `env.json` 与 `dependencies.txt`。实验机的同名命令只输出进程列表，脚本在独立环境中安装 `gpustat==1.1.1` 读取 JSON。每次启动算子测试和推理前，要求指定卡上无计算进程、利用率为零且空闲显存至少 8 GiB。

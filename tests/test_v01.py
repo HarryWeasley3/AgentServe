@@ -242,6 +242,22 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checksum"):
                 workflow.verify_v01(dest, "abc", 2, GPU)
 
+    def test_offline_workflow_keeps_deployment_and_verification(self):
+        with patch.object(workflow.subprocess, "run", return_value=Mock(returncode=0)) as run, \
+                patch.object(workflow, "fetch", return_value=Path("fixture")), \
+                patch.object(workflow, "verify_v01") as verify, \
+                patch.object(workflow, "published", return_value="abc"), \
+                patch("sys.stdout", new_callable=io.StringIO):
+            workflow.run_v01("abc", GPU, offline=True)
+            script = run.call_args.kwargs["input"].decode("ascii")
+            self.assertIn("HF_HUB_OFFLINE=1", script)
+            self.assertIn("UV_OFFLINE=1", script)
+            self.assertIn("hf-verified-" + v01.REV[:8], script)
+            self.assertTrue(script.endswith(workflow.REMOTE_V01))
+            verify.assert_called_once_with(Path("fixture"), "abc", 0, GPU)
+            workflow.run_v01("abc", GPU)
+            self.assertEqual(run.call_args.kwargs["input"], workflow.REMOTE_V01.encode("ascii"))
+
     @patch.object(v01, "request")
     def test_history_using_test_doubles(self, request):
         def reply(text):
@@ -274,3 +290,14 @@ class DeploymentTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             v01.smoke("fixture", log)
         self.assertIn("TimeoutError", json.loads(log.getvalue())["error"])
+
+    @patch.object(v01, "request")
+    def test_punctuation_mismatch_preserves_original_response(self, request):
+        text = "<think>\n\n</think>\n\nOK."
+        request.return_value = {"choices": [{"message": {"role": "assistant", "content": text}}]}
+        log = io.StringIO()
+        with self.assertRaises(ValueError), patch("sys.stdout", new_callable=io.StringIO):
+            v01.smoke("fixture", log)
+        record = json.loads(log.getvalue())
+        self.assertIn("error", record)
+        self.assertEqual(record["response"]["choices"][0]["message"]["content"], text)
