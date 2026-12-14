@@ -531,11 +531,22 @@ class ConfigTests(unittest.TestCase):
     def test_profiles_have_expected_scenarios(self):
         import v02
 
-        self.assertEqual(set(v02.PROFILES), {"radix", "naive", "radix-ns", "pressure"})
+        self.assertEqual(set(v02.PROFILES),
+                         {"radix", "naive", "radix-ns", "pressure",
+                          "reuse-radix", "reuse-naive"})
         names = [scenario["name"] for scenario in v02.PROFILES["radix"]["scenarios"]]
         for expected in ("S1-multiturn", "S2-c1", "S2-c2", "S2-c4", "S2-c8", "S4-arrivals"):
             self.assertIn(expected, names)
         self.assertEqual(v02.PROFILES["pressure"]["num_pages"], 2048)
+        # S3-reuse 是"同一 prompt 重复出现"的自一致性对照：radix 与 naive 必须跑完全
+        # 相同的场景定义，否则无法把差异归因到缓存类型本身。
+        self.assertEqual(v02.PROFILES["reuse-radix"]["scenarios"],
+                         v02.PROFILES["reuse-naive"]["scenarios"])
+        reuse = v02.PROFILES["reuse-radix"]["scenarios"][0]
+        self.assertEqual(reuse["kind"], "reuse")
+        self.assertGreaterEqual(reuse["repeats"], 2)
+        self.assertEqual(v02.PROFILES["reuse-radix"]["cache_type"], "radix")
+        self.assertEqual(v02.PROFILES["reuse-naive"]["cache_type"], "naive")
         self.assertEqual(v02.PROFILES["radix-ns"]["env"],
                          {"MINISGL_DISABLE_OVERLAP_SCHEDULING": "1"})
         arrivals = [s for s in v02.PROFILES["radix"]["scenarios"]
@@ -611,7 +622,9 @@ class CorrectnessTests(unittest.TestCase):
             {"key": "b", "text_sha256": "33"},
         ]
         repeat = v02_correctness.repeat_consistency(rows)
-        self.assertEqual(repeat["repeated_prompts"], 1)
+        self.assertEqual(repeat["repeated_prompts"], 2)
+        self.assertEqual(repeat["inconsistent_prompts"], 1)
+        self.assertEqual(repeat["examples"][0]["key"], "b")
 
     def test_analyze_reads_returned_run_layout(self):
         import v02_correctness
@@ -626,8 +639,31 @@ class CorrectnessTests(unittest.TestCase):
                     "\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
             summary = v02_correctness.analyze(root)
             entry = summary["scenarios"]["S2-c1"]
-            self.assertEqual(entry["naive"]["compare_to_radix"]["text_equal"], 1)
+            self.assertEqual(entry["baseline"], "radix")
+            self.assertEqual(entry["naive"]["compare_to_baseline"]["text_equal"], 1)
             self.assertIn("跨档位输出一致性", v02_correctness.render_markdown(summary))
+
+    def test_reuse_profiles_use_their_own_baseline(self):
+        """S3-reuse 只在 reuse-* 档位出现，不能要求 radix 档位也有该场景。"""
+        import v02_correctness
+
+        with scratch_dir() as tmp:
+            root = Path(tmp) / "run"
+            for profile in ("reuse-radix", "reuse-naive"):
+                sdir = root / "profiles" / profile / "scenarios" / "S3-reuse"
+                sdir.mkdir(parents=True)
+                rows = [
+                    {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 4, "index": 1},
+                    {"key": "k1", "ntokens": 8, "text_sha256": "aa", "text_chars": 4, "index": 2},
+                    {"key": "k2", "ntokens": 8, "text_sha256": "bb", "text_chars": 4, "index": 3},
+                ]
+                (sdir / "client.jsonl").write_text(
+                    "\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            summary = v02_correctness.analyze(root)
+            entry = summary["scenarios"]["S3-reuse"]
+            self.assertEqual(entry["baseline"], "reuse-radix")
+            self.assertEqual(entry["reuse-naive"]["compare_to_baseline"]["compared"], 2)
+            self.assertEqual(entry["reuse-naive"]["repeat_consistency"]["inconsistent_prompts"], 0)
 
 
 class WorkflowCpuTests(unittest.TestCase):

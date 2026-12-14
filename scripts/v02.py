@@ -62,11 +62,24 @@ BASE_SCENARIOS = [
     _arrivals(304),
 ]
 
+# 同一个 1024 token prompt 连续出现 3 次、串行发送，页池足够大（16384 页）让整段
+# 前缀留在缓存里。radix 档位的第 2、3 次应当整段命中，naive 档位每次都要重算；
+# 两档的内部输出哈希是否稳定，是区分"缓存复用语义错误"与"kernel 数值抖动"的
+# 关键对照（贪心解码下同一 prompt 若缓存正确，第 2、3 次应与第 1 次同文）。
+REUSE_SCENARIOS = [
+    {"name": "S3-reuse", "kind": "reuse", "contexts": 8, "context_tokens": 1024,
+     "repeats": 3, "max_tokens": 64, "seed": 303},
+]
+
 PROFILES = {
     "radix": {"cache_type": "radix", "num_pages": 16384,
               "scenarios": BASE_SCENARIOS},
     "naive": {"cache_type": "naive", "num_pages": 16384,
               "scenarios": BASE_SCENARIOS},
+    "reuse-radix": {"cache_type": "radix", "num_pages": 16384,
+                    "scenarios": REUSE_SCENARIOS},
+    "reuse-naive": {"cache_type": "naive", "num_pages": 16384,
+                    "scenarios": REUSE_SCENARIOS},
     # 关闭 overlap 调度（MINISGL_DISABLE_OVERLAP_SCHEDULING=1）的对照档位：
     # 若关闭后 S4 的 decode 间隔与尾延迟明显改善，说明 overlap 掩盖/放大了调度饥饿。
     "radix-ns": {"cache_type": "radix", "num_pages": 16384,
