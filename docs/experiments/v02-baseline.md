@@ -54,14 +54,13 @@ uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-o
 ### 6.1 运行与数据完整性
 
 本次基线运行是 `v02-server-20261214T074723Z-e8219d74`（commit `ea4a62b6b05c7495fa933cf5559b0d7e678fa394`），2026-12-14T07:47:51Z 开始、07:59:57Z 结束，共 8 分 6 秒。实验机为 `ubuntu-ESC4000-E10`，驱动 550.144.03，Python 3.12.12，Torch 2.9.0+cu128，transformers 4.57.3；GPU 为单张 RTX 4090（`GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），启动前整卡 15 MiB 已用、24197 MiB 空闲、利用率 0%，`apps_before` 为空。四个档位各起一次服务，运行结束后每个档位的 `cleanup.released` 都为 true，档位之间没有残留进程。`run.json` 的 `status` 为 `done`、`failures` 为空，所有场景 `bench_ok` 为真且 `errors=0`，共 303 个正式请求（radix/naive/radix-ns 各 93 个，pressure 24 个）外加 24 个预热请求，没有失败请求，也没有为了凑结果丢弃样本。
-
 原始数据在本地 `results/returned/v02-server-20261214T074723Z-e8219d74/`（约 11.7 MB 的 JSONL 与日志），仓库内保留轻量快照 `results/v02-baseline-20261214T074723Z-e8219d74/`；快照里的 `hashes.txt` 是回传后对所有文件重新计算的 SHA256 清单，`run.json` 与 `prepare.json` 记录了提交、GPU、依赖与模型校验信息。同一次运行中 Trace 阶段也单独执行成功（`trace.exit` 为 0），它只做长度/到达时间/块级共享结构的重建与校验，没有把重建出的请求真正打到服务上，这属于后续工作。
 
 在首次四档位基线之后又完成了四次独立运行，用于满足"重复至少三次"的要求并回答正确性问题。五次运行的元数据如下，本地原始目录都在 `results/returned/`，仓库内轻量快照在 `results/v02-repeat-20261214/<后缀>/`（含 `run.json`、`summary.json`、`summary.md`、`correctness.json`、`correctness.md`、`hashes.txt`、`SHA256SUMS`、`commit.txt`、`exit.txt`、`prepare.json`）：
 
 | 结果目录 | 提交 | 启动（UTC） | 时长 | GPU | 档位 | 正式请求 | 用途 |
 | --- | --- | --- | ---: | --- | --- | ---: | --- |
-| `...T074723Z-e8219d74` | `ea4a62b` | 07:47:51 | 8 分 6 秒 | GPU2 | radix / naive / radix-ns / pressure | 341 | 首次四档位基线（第 6.2 至 6.6 节的主数据） |
+| `...T074723Z-e8219d74` | `ea4a62b` | 07:47:51 | 8 分 6 秒 | GPU2 | radix / naive / radix-ns / pressure | 341 | 首次四档位基线（第 6.2 至 6.3 节的主数据；第 6.7 节把它作为三次重复的第一次样本） |
 | `...T083046Z-566e8aaa` | `f5efbc3` | 08:30:46 | — | GPU2 | radix / naive | 0 | 目标卡被其他用户进程占用 1474 MiB，`preflight` 连续 6 次检查未通过，自动中止，未产生请求 |
 | `...T083806Z-dd151df8` | `f5efbc3` | 08:39:22 | 13 分 5 秒 | GPU3 | radix / naive | 210 | 第一次重复基线（含输出文本哈希） |
 | `...T085246Z-06c0cef8` | `f5efbc3` | 08:53:37 | 11 分 59 秒 | GPU3 | radix / naive | 210 | 第二次重复基线（含输出文本哈希） |
@@ -111,7 +110,7 @@ S4 的流拆分（radix）：arrival 20 个请求 TTFT 39.0/74.3、TPOT 7.82/10.
 
 ### 6.4 瓶颈分析与假设检验
 
-从量级上看，原版引擎在 0.6B 模型上单流 TTFT 为 30 至 75 ms、TPOT 为 6.6 至 10.5 ms，并发 8 时输出吞吐约 565 token/s。这个结果首先说明工具链本身是稳定的：同一场景在四个档位里的 TTFT 都落在几十毫秒量级，没有出现秒级抖动（除预热请求），说明客户端计时边界与 prefill 的实际耗时是一致的。
+从量级上看，原版引擎在 0.6B 模型上单流 TTFT 为 30 至 75 ms、TPOT 为 6.6 至 10.5 ms，并发 8 时输出吞吐约 565 token/s。这个结果首先说明工具链本身是稳定的：同一场景在各档位里的 TTFT 都落在几十毫秒量级，没有出现秒级抖动（除预热请求），说明客户端计时边界与 prefill 的实际耗时是一致的。
 
 最关键的证据是每步开销：`decode` 的 forward p50 约 6.5 ms，而 decode batch 的中位数是 1、均值 2.4，GPU 利用率均值为 10%、p50 为 0。Qwen3-0.6B 的 bf16 权重约 1.19 GiB，单步解码在 4090 上按 1008 GB/s 带宽读一遍权重的理论下界约 1.2 ms（batch 较大时增加的是注意力 KV 的读取，量级仍远小于 6 ms）；实测 forward 约为下界的 5 倍，且把并发从 1 提到 8 时 forward p95 只从 7.2 ms 升到 8.3 ms 左右，说明耗时主要不是 GPU 计算本身，而是每步的 kernel 发射、Python 循环与张量重建等 CPU 侧工作。这与上游 issue #143（每步 Python 开销）指向同一问题。
 
