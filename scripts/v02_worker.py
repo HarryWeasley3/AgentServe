@@ -1,0 +1,58 @@
+"""V0.2 探针版调度器子进程入口。
+
+本模块派生自 Mini-SGLang 的 minisgl/server/launch.py:`_run_scheduler`
+（MIT License, Copyright (c) 2026 sgl-project，固定 commit
+9a91cfafe754aa85daee49998176275667eb58f2）。差别只有两点：
+1. 使用 ProbeScheduler 子类，在构造完成后安装只读探针并写 ready 文件；
+2. 把探针事件写入 AGENTSERVE_V02_PROBE 指定的 JSONL 文件。
+
+进程拓扑、启动顺序、ack 机制与原实现保持一致，调度逻辑不作任何修改。
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from v02_probe import Recorder, boot_facts, install, write_ready  # noqa: E402
+
+
+def run_probed_scheduler(args, ack_queue):
+    import torch
+    from minisgl.scheduler.scheduler import Scheduler
+    from minisgl.utils import init_logger
+
+    logger = init_logger(__name__)
+
+    class ProbeScheduler(Scheduler):
+        def __init__(self, config):
+            super().__init__(config)
+            probe_path = os.environ.get("AGENTSERVE_V02_PROBE")
+            if not probe_path:
+                raise RuntimeError("AGENTSERVE_V02_PROBE 未设置")
+            self.v02_recorder = Recorder(probe_path)
+            install(self, self.v02_recorder.emit)
+            self.v02_recorder.emit("boot", **boot_facts(config, self.engine, torch))
+
+    with torch.inference_mode():
+        scheduler = ProbeScheduler(args)
+        scheduler.sync_all_ranks()
+        if args.tp_info.is_primary():
+            ack_queue.put("Scheduler is ready")
+            ready_path = os.environ.get("AGENTSERVE_V02_READY")
+            if ready_path:
+                write_ready(ready_path, role="scheduler", pid=os.getpid())
+        if args.silent_output:
+            logging.disable(logging.INFO)
+        try:
+            scheduler.run_forever()
+        except KeyboardInterrupt:
+            if args.tp_info.is_primary():
+                print()
+                logger.info("Scheduler exiting gracefully...")
+            scheduler.shutdown()
+        finally:
+            scheduler.v02_recorder.close()

@@ -1,0 +1,553 @@
+"""V0.2 CPU 单元测试：Windows 开发机无 torch/CUDA 也能完整运行。
+
+覆盖探针包装的语义保持、JSONL 记录、SSE 客户端解析与计时（本地 stub 服务）、
+分析脚本的指标合并，以及实验配置与命令行的一致性。真正的引擎侧探针需要
+GPU 环境，由服务器上的冒烟结果验证，不在这里伪造。
+"""
+
+from __future__ import annotations
+
+import http.server
+import json
+import math
+import shutil
+import socket
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+# 沙箱下向已存在的目录写文件会被拒绝，但工作区根目录下新建的目录可写，
+# 因此测试数据统一放到根目录的临时目录里。
+SCRATCH = ROOT / ".v02-test-tmp"
+
+
+@contextmanager
+def scratch_dir():
+    SCRATCH.mkdir(exist_ok=True)
+    path = Path(tempfile.mkdtemp(dir=str(SCRATCH), prefix="t-"))
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+import v02_analyze  # noqa: E402
+import v02_bench  # noqa: E402
+import v02_probe  # noqa: E402
+
+
+class FakeSamplingParams:
+    def __init__(self, max_tokens: int) -> None:
+        self.max_tokens = max_tokens
+
+
+class FakeMessage:
+    def __init__(self, uid: int, length: int) -> None:
+        self.uid = uid
+        self.input_ids = list(range(length))
+        self.sampling_params = FakeSamplingParams(max_tokens=8)
+
+
+class FakeReq:
+    def __init__(self, uid: int, cached_len: int = 0, device_len: int = 4) -> None:
+        self.uid = uid
+        self.cached_len = cached_len
+        self.device_len = device_len
+
+    @property
+    def input_len(self) -> int:
+        return self.device_len
+
+    @property
+    def extend_len(self) -> int:
+        return self.device_len - self.cached_len
+
+
+class FakeBatch:
+    def __init__(self, reqs: list, phase: str) -> None:
+        self.reqs = reqs
+        self.phase = phase
+
+
+class FakeForwardInput:
+    def __init__(self, batch: FakeBatch) -> None:
+        self.batch = batch
+
+
+class FakePrefillManager:
+    def __init__(self) -> None:
+        self.pending_list: list = []
+
+    def add_one_req(self, msg) -> str:
+        self.pending_list.append(msg)
+        return "added"
+
+    def schedule_next_batch(self, budget):
+        return None
+
+
+class FakeDecodeManager:
+    def __init__(self) -> None:
+        self.running_reqs = set()
+
+
+class FakePrefixCache:
+    class Info:
+        evictable_size = 10
+        protected_size = 20
+        total_size = 30
+
+    size_info = Info()
+
+
+class FakeCacheManager:
+    def __init__(self) -> None:
+        self.free_slots = list(range(16))
+        self.prefix_cache = FakePrefixCache()
+        self.calls: list[str] = []
+
+    def cache_req(self, req, *, finished):
+        self.calls.append(f"cache:{req.uid}:{finished}")
+        return None
+
+    def match_req(self, req):
+        self.calls.append(f"match:{req.uid}")
+        result = type("Match", (), {})()
+        result.cuda_handle = type("Handle", (), {"cached_len": 3})()
+        return result
+
+    def allocate_paged(self, reqs):
+        self.calls.append(f"alloc:{len(reqs)}")
+        return None
+
+    def _allocate(self, needed_pages):
+        self.calls.append(f"internal_alloc:{needed_pages}")
+        return None
+
+
+class FakeScheduler:
+    def __init__(self) -> None:
+        self.prefill_manager = FakePrefillManager()
+        self.decode_manager = FakeDecodeManager()
+        self.cache_manager = FakeCacheManager()
+        self.events: list[dict] = []
+        self.forward_calls = 0
+        self.schedule_calls = 0
+        self.process_calls = 0
+        self.reply_calls = 0
+        self.receive_calls = 0
+
+    def receive_msg(self, blocking: bool = False):
+        self.receive_calls += 1
+        return []
+
+    def _schedule_next_batch(self, *args, **kwargs):
+        self.schedule_calls += 1
+        if self.schedule_calls == 1:
+            return FakeForwardInput(FakeBatch([FakeReq(7)], phase="prefill"))
+        return None
+
+    def _forward(self, forward_input):
+        self.forward_calls += 1
+        return {"ok": True}
+
+    def _process_last_data(self, last_data):
+        self.process_calls += 1
+        if last_data is None:
+            return None
+        self.send_result([type("Reply", (), {"uid": 7, "next_token": 5, "finished": False})()])
+        return None
+
+    def send_result(self, reply):
+        self.reply_calls += 1
+        return None
+
+
+class RecorderTests(unittest.TestCase):
+    def test_request_key_is_stable_and_order_sensitive(self):
+        first = v02_probe.request_key([1, 2, 3])
+        self.assertEqual(first, v02_probe.request_key([1, 2, 3]))
+        self.assertNotEqual(first, v02_probe.request_key([3, 2, 1]))
+        self.assertEqual(len(first), 16)
+
+    def test_request_key_accepts_objects_with_tolist(self):
+        class Tensorish:
+            def tolist(self):
+                return [11, 12]
+
+        self.assertEqual(v02_probe.request_key(Tensorish()), v02_probe.request_key([11, 12]))
+
+    def test_recorder_writes_jsonl(self):
+        with scratch_dir() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            recorder = v02_probe.Recorder(str(path))
+            recorder.emit("boot", num_pages=7)
+            recorder.emit("token", uid=1, tok=2)
+            recorder.close()
+            lines = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual([line["e"] for line in lines], ["boot", "token"])
+            self.assertTrue(all("t" in line for line in lines))
+            self.assertEqual(lines[0]["num_pages"], 7)
+
+    def test_write_ready_is_atomic(self):
+        with scratch_dir() as tmp:
+            path = Path(tmp) / "ready"
+            v02_probe.write_ready(str(path), pid=1)
+            data = json.loads(path.read_text())
+            self.assertEqual(data["pid"], 1)
+            self.assertFalse((Path(tmp) / "ready.tmp").exists())
+
+
+class ProbeInstallTests(unittest.TestCase):
+    def test_wrappers_preserve_calls_and_emit_events(self):
+        scheduler = FakeScheduler()
+        events: list[dict] = []
+        v02_probe.install(scheduler, lambda event, **fields: events.append({"e": event, **fields}))
+        msg = FakeMessage(uid=7, length=4)
+        self.assertEqual(scheduler.prefill_manager.add_one_req(msg), "added")
+        self.assertEqual(len(scheduler.prefill_manager.pending_list), 1)
+
+        scheduler.receive_msg(blocking=True)
+        forward_input = scheduler._schedule_next_batch()
+        self.assertIsNotNone(forward_input)
+        self.assertEqual(forward_input.batch.phase, "prefill")
+        scheduler._forward(forward_input)
+        scheduler._process_last_data((forward_input, "data"))
+        scheduler.cache_manager.match_req(FakeReq(7))
+        scheduler.cache_manager.allocate_paged([FakeReq(7)])
+        scheduler.cache_manager.cache_req(FakeReq(7), finished=False)
+        scheduler.cache_manager._allocate(8)
+        scheduler.cache_manager._allocate(99)
+
+        kinds = [event["e"] for event in events]
+        for kind in ("arrive", "idle", "schedule", "forward", "process", "token", "sync",
+                     "match", "alloc", "cache", "evict"):
+            self.assertIn(kind, kinds, kind)
+        arrive = next(event for event in events if event["e"] == "arrive")
+        self.assertEqual(arrive["uid"], 7)
+        self.assertEqual(arrive["key"], v02_probe.request_key(list(range(4))))
+        schedule = next(event for event in events if event["e"] == "schedule")
+        self.assertEqual(schedule["reqs"][0][0], 7)
+        self.assertEqual(scheduler.forward_calls, 1)
+        self.assertEqual(scheduler.process_calls, 1)
+        self.assertEqual(scheduler.reply_calls, 1)
+        self.assertIn("cache:7:False", scheduler.cache_manager.calls)
+
+    def test_evict_only_recorded_when_needed_exceeds_free(self):
+        scheduler = FakeScheduler()
+        events: list[dict] = []
+        v02_probe.install(scheduler, lambda event, **fields: events.append({"e": event, **fields}))
+        scheduler.cache_manager._allocate(3)
+        self.assertNotIn("evict", [event["e"] for event in events])
+        scheduler.cache_manager._allocate(99)
+        self.assertIn("evict", [event["e"] for event in events])
+
+
+class StubChatServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+
+class StubChatHandler(http.server.BaseHTTPRequestHandler):
+    tokens = 4
+    fail_at = None
+    calls: list[float] = []
+
+    def log_message(self, *args):  # 关闭测试输出噪声
+        pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        payload = json.loads(self.rfile.read(length))
+        StubChatHandler.calls.append(time.time())
+        index = len(StubChatHandler.calls)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        if StubChatHandler.fail_at is not None and index == StubChatHandler.fail_at:
+            body = b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n'
+            self.wfile.write(("%x\r\n" % len(body)).encode() + body + b"\r\n")
+            body = b"data: [DONE]\n\n"
+            self.wfile.write(("%x\r\n" % len(body)).encode() + body + b"\r\n")
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+            return
+        self._chunk(b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n')
+        for token in range(StubChatHandler.tokens):
+            chunk = {"choices": [{"delta": {"content": f"t{token} "}}]}
+            self._chunk(("data: " + json.dumps(chunk) + "\n\n").encode())
+            time.sleep(0.01)
+        self._chunk(b"data: [DONE]\n\n")
+        self.wfile.write(b"0\r\n\r\n")
+        self.wfile.flush()
+
+    def _chunk(self, body: bytes) -> None:
+        self.wfile.write(("%x\r\n" % len(body)).encode() + body + b"\r\n")
+        self.wfile.flush()
+
+
+class FakeTokenizer:
+    def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+        return "|".join(message["content"] for message in messages)
+
+    def decode(self, ids, skip_special_tokens=False):
+        return "".join(chr(int(value)) for value in ids)
+
+    def encode(self, text, return_tensors=None):
+        ids = [ord(char) for char in text] or [0]
+        if return_tensors == "pt":
+            class Tensor:
+                def view(self, *shape):
+                    return self
+
+                def tolist(self):
+                    return ids
+
+            return Tensor()
+        return ids
+
+
+class ClientParsingTests(unittest.TestCase):
+    def setUp(self):
+        StubChatHandler.calls.clear()
+        StubChatHandler.tokens = 4
+        StubChatHandler.fail_at = None
+        self.server = StubChatServer(("127.0.0.1", 0), StubChatHandler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_chat_counts_tokens_and_measures(self):
+        client = v02_bench.ChatClient("127.0.0.1", self.port, "m", FakeTokenizer(), 30)
+        row = client.chat([{"role": "user", "content": "abc"}], max_tokens=4)
+        self.assertEqual(row["ntokens"], 4)
+        self.assertIsNone(row.get("error"))
+        self.assertGreaterEqual(row["ttft_ms"], 0)
+        self.assertGreaterEqual(row["e2e_ms"], row["ttft_ms"])
+        self.assertEqual(row["input_len"], len(client.ids([{"role": "user", "content": "abc"}])))
+
+    def test_chat_reports_token_count_mismatch(self):
+        StubChatHandler.tokens = 2
+        client = v02_bench.ChatClient("127.0.0.1", self.port, "m", FakeTokenizer(), 30)
+        row = client.chat([{"role": "user", "content": "abc"}], max_tokens=4)
+        self.assertIn("token 数不符", row["error"])
+
+    def test_pool_runs_requests_concurrently(self):
+        StubChatHandler.tokens = 2
+        client = v02_bench.ChatClient("127.0.0.1", self.port, "m", FakeTokenizer(), 30)
+        items = [(index, [{"role": "user", "content": f"q{index}"}]) for index in range(4)]
+        rows = v02_bench._run_pool(lambda item: client.chat(item[1], max_tokens=2), items, 2)
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(all(row["ntokens"] == 2 for row in rows))
+        self.assertEqual(len(StubChatHandler.calls), 4)
+
+
+class ScenarioTests(unittest.TestCase):
+    def test_multiturn_builds_history_and_stops_on_error(self):
+        class Client:
+            def __init__(self) -> None:
+                self.tokenizer = FakeTokenizer()
+                self.calls: list[list[dict]] = []
+                self.fail = False
+
+            def chat(self, messages, max_tokens):
+                self.calls.append([dict(item) for item in messages])
+                if self.fail:
+                    return {"error": "boom", "index": len(self.calls)}
+                return {"key": "k", "input_len": 1, "max_tokens": max_tokens,
+                        "ntokens": 1, "ttft_ms": 1.0, "text": "reply"}
+
+        client = Client()
+        spec = {"seed": 1, "turns": 3, "context_tokens": 4, "turn_tokens": 2,
+                "max_tokens": 8}
+        rows: list[dict] = []
+        v02_bench.scenario_multiturn(client, spec, rows.append)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(client.calls[1]), 3)  # user1, assistant1, user2
+        self.assertEqual(client.calls[1][1]["content"], "reply")
+
+        client.fail = True
+        rows.clear()
+        client.calls.clear()
+        v02_bench.scenario_multiturn(client, spec, rows.append)
+        self.assertEqual(len(rows), 1)
+
+    def test_concurrent_preserves_request_order(self):
+        class Client:
+            tokenizer = FakeTokenizer()
+
+            def chat(self, messages, max_tokens):
+                return {"key": "k", "input_len": 1, "max_tokens": max_tokens,
+                        "ntokens": max_tokens, "ttft_ms": 1.0}
+
+        rows: list[dict] = []
+        spec = {"seed": 1, "requests": 5, "concurrency": 2, "context_tokens": 3,
+                "max_tokens": 2}
+        v02_bench.scenario_concurrent(Client(), spec, rows.append)
+        self.assertEqual([row["index"] for row in rows], list(range(5)))
+
+    def test_openloop_starts_background_and_staggered_arrivals(self):
+        class Client:
+            tokenizer = FakeTokenizer()
+
+            def chat(self, messages, max_tokens):
+                return {"key": "k", "input_len": len(messages), "max_tokens": max_tokens,
+                        "ntokens": max_tokens, "ttft_ms": 1.0, "tpot_ms": 2.0}
+
+        rows: list[dict] = []
+        spec = {"seed": 2, "arrivals": 3, "interval_s": 0.0, "short_input": 3,
+                "short_output": 2, "background": 2, "background_input": 4,
+                "background_output": 5}
+        v02_bench.scenario_openloop(Client(), spec, rows.append)
+        self.assertEqual(len(rows), 5)
+        streams = sorted({row["stream"] for row in rows})
+        self.assertEqual(streams, ["arrival", "background"])
+        arrival_indexes = sorted(row["index"] for row in rows if row["stream"] == "arrival")
+        self.assertEqual(arrival_indexes, [1, 2, 3])
+        background = [row for row in rows if row["stream"] == "background"]
+        self.assertEqual(len(background), 2)
+        self.assertTrue(all(row["index"] < 0 for row in background))
+
+
+class AnalyzeTests(unittest.TestCase):
+    def _write_jsonl(self, path: Path, records: list[dict]) -> None:
+        path.write_text("".join(json.dumps(record) + "\n" for record in records),
+                        encoding="utf-8")
+
+    def _build_profile(self, out: Path, profile: str, matched: int, ttft: float) -> None:
+        pdir = out / "profiles" / profile
+        sdir = pdir / "scenarios" / "S1"
+        sdir.mkdir(parents=True)
+        ids = [1, 2, 3, 4]
+        key = v02_probe.request_key(ids)
+        events = [
+            {"e": "boot", "t": 0.0, "num_pages": 8, "page_size": 1, "max_seq_len": 256,
+             "max_running_req": 1, "cache_type": "radix", "kv_pool_mib": 1.0,
+             "kv_bytes_per_token": 112},
+            {"e": "arrive", "t": 1.0, "uid": 0, "key": key, "input_len": len(ids),
+             "max_tokens": 4},
+            {"e": "idle", "t": 0.5, "dt": 0.5, "msgs": 1},
+            {"e": "schedule", "t": 1.1, "phase": "prefill", "n": 1, "dt": 0.001,
+             "reqs": [[0, 4, 0, 4]], "queued": 0, "decoding": 0},
+            {"e": "forward", "t": 1.2, "phase": "prefill", "n": 1, "dt": 0.05},
+            {"e": "match", "t": 1.05, "uid": 0, "matched": matched, "dt": 0.0005},
+            {"e": "cache", "t": 1.3, "uid": 0, "matched": matched, "device_len": 4,
+             "finished": 0, "evictable": 4, "protected": 0, "total": 4, "free_pages": 4},
+            {"e": "process", "t": 1.3, "phase": "prefill", "n": 1},
+            {"e": "token", "t": 1.4, "uid": 0, "tok": 9, "finished": 0},
+            {"e": "token", "t": 1.5, "uid": 0, "tok": 10, "finished": 0},
+            {"e": "token", "t": 1.6, "uid": 0, "tok": 11, "finished": 1},
+            {"e": "sync", "t": 1.7, "phase": "prefill", "n": 1, "dt": 0.4},
+        ]
+        self._write_jsonl(pdir / "scheduler.jsonl", events)
+        (pdir / "gpu.csv").write_text(
+            "2026/12/14 05:00:00.000, 24564, 1500, 23064, 10\n"
+            "2026/12/14 05:00:00.250, 24564, 1600, 22964, 30\n", encoding="utf-8")
+        self._write_jsonl(sdir / "client.jsonl", [{
+            "scenario": "S1", "index": 1, "turn": 1, "key": key, "input_len": len(ids),
+            "max_tokens": 4, "ntokens": 3, "ttft_ms": ttft, "tpot_ms": 10.0,
+            "e2e_ms": 50.0, "error": None, "text": "abc",
+        }])
+        (sdir / "bench.json").write_text(json.dumps(
+            {"scenario": "S1", "wall_s": 2.0, "requests": 1, "errors": 0}), encoding="utf-8")
+        (pdir / "profile.json").write_text(json.dumps(
+            {"config": {"cache_type": profile}, "ready_s": 3.0}), encoding="utf-8")
+
+    def test_analyze_merges_client_and_engine(self):
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps(
+                {"commit": "abc", "gpu_uuid": "GPU-1", "gpu": {"name": "4090",
+                 "driver": "550", "used_mib": 1, "total_mib": 24564}}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0)
+            self._build_profile(out, "naive", matched=0, ttft=120.0)
+            summary = v02_analyze.analyze(out)
+            scenario = summary["scenarios"]["radix"]["S1"]
+            self.assertEqual(scenario["engine"]["matched_to_engine"], 1)
+            self.assertAlmostEqual(scenario["engine"]["cache_hit_ratio"], 0.5)
+            self.assertAlmostEqual(scenario["client"]["ttft_ms"]["p50"], 100.0)
+            self.assertEqual(summary["profiles"]["radix"]["gpu"]["samples"], 2)
+            self.assertAlmostEqual(summary["comparisons"]["S1"]["client"]["ttft_ms"]["ratio"],
+                                   100.0 / 120.0, places=3)
+            self.assertIn("radix 与 naive 对照", v02_analyze.render_markdown(summary))
+
+    def test_analyze_reports_missing_events(self):
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "profiles" / "radix").mkdir(parents=True)
+            summary = v02_analyze.analyze(out)
+            self.assertIn("error", summary["profiles"]["radix"])
+
+
+class ConfigTests(unittest.TestCase):
+    def test_profiles_have_expected_scenarios(self):
+        import v02
+
+        self.assertEqual(set(v02.PROFILES), {"radix", "naive", "radix-ns", "pressure"})
+        names = [scenario["name"] for scenario in v02.PROFILES["radix"]["scenarios"]]
+        for expected in ("S1-multiturn", "S2-c1", "S2-c2", "S2-c4", "S2-c8", "S4-arrivals"):
+            self.assertIn(expected, names)
+        self.assertEqual(v02.PROFILES["pressure"]["num_pages"], 2048)
+        self.assertEqual(v02.PROFILES["radix-ns"]["env"],
+                         {"MINISGL_DISABLE_OVERLAP_SCHEDULING": "1"})
+        arrivals = [s for s in v02.PROFILES["radix"]["scenarios"]
+                    if s["name"] == "S4-arrivals"][0]
+        self.assertEqual(arrivals["kind"], "openloop")
+        self.assertGreater(arrivals["background"], 0)
+
+    def test_command_flags_are_fixed(self):
+        import v02
+
+        cmd = v02.command("/models/qwen3", v02.PROFILES["radix"])
+        for flag, value in (("--tp-size", "1"), ("--page-size", "1"),
+                            ("--max-running-requests", "8"), ("--cache-type", "radix"),
+                            ("--num-pages", "16384"), ("--max-seq-len-override", "2560")):
+            self.assertIn(flag, cmd)
+            self.assertEqual(cmd[cmd.index(flag) + 1], value)
+        self.assertIn("-m", cmd)
+        self.assertEqual(cmd[cmd.index("-m") + 1], "v02_server")
+
+    def test_context_text_is_reproducible(self):
+        tokenizer = FakeTokenizer()
+        first = v02_bench.context_text(tokenizer, 10, seed=3)
+        second = v02_bench.context_text(tokenizer, 10, seed=3)
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, v02_bench.context_text(tokenizer, 10, seed=4))
+
+
+class TraceTests(unittest.TestCase):
+    def test_invariants_and_prefix_stats(self):
+        import v02_trace
+
+        records = [
+            {"timestamp": 0, "input_length": 1024, "output_length": 8,
+             "hash_ids": [1, 2]},
+            {"timestamp": 3000, "input_length": 700, "output_length": 8,
+             "hash_ids": [1, 3]},
+        ]
+        summary = v02_trace.check_records(records, block=512)
+        self.assertEqual(summary["records"], 2)
+        self.assertEqual(summary["violations"], 0)
+        self.assertEqual(summary["token_hit_ratio"], round(512 / 1724, 4))
+
+    def test_invariant_violation_is_counted(self):
+        import v02_trace
+
+        records = [{"timestamp": 0, "input_length": 900, "output_length": 8,
+                    "hash_ids": [1]}]
+        summary = v02_trace.check_records(records, block=512)
+        self.assertEqual(summary["violations"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

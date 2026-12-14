@@ -1,0 +1,361 @@
+"""AgentServe V0.2 基线实验驱动。
+
+职责：在获授权的单张 GPU 上按固定参数启动探针版 Mini-SGLang 服务，运行固定
+负载（多轮对话、并发、缓存压力），收集客户端原始记录、调度器探针事件和整卡
+显存/利用率采样，然后调用 v02_analyze 生成 summary.json / summary.md。
+
+用法（在实验机仓库根目录，venv 已就绪）：
+    python scripts/v02.py run --gpu GPU-xxxx --out results/v02-server-<时间>-<后缀>
+    python scripts/v02.py analyze --out <同一目录>   # 纯标准库，可在本地重算
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import v01  # noqa: E402
+from v02_analyze import analyze  # noqa: E402
+
+ROOT = v01.ROOT
+MAX_SEQ_LEN_OVERRIDE = 2560
+PREFILL_BUDGET = 2048
+MAX_RUNNING = 8
+WARMUP = {"requests": 2, "context_tokens": 256, "max_tokens": 8, "seed": 900}
+
+
+def _multiturn(seed: int) -> dict:
+    return {"name": "S1-multiturn", "kind": "multiturn", "context_tokens": 1024,
+            "turns": 5, "turn_tokens": 160, "max_tokens": 64, "seed": seed}
+
+
+def _concurrent(seed: int, concurrency: int) -> dict:
+    return {"name": f"S2-c{concurrency}", "kind": "concurrent", "context_tokens": 1024,
+            "requests": 16, "concurrency": concurrency, "max_tokens": 64, "seed": seed}
+
+
+def _arrivals(seed: int) -> dict:
+    # 开环：每 250 ms 到达一个 1024 token 短请求，同时 4 个长输出请求在解码。
+    # 用于检验持续 prefill 到达是否让正在 decode 的请求被持续推迟（上游 #195/#197）。
+    return {"name": "S4-arrivals", "kind": "openloop", "arrivals": 20,
+            "interval_s": 0.25, "short_input": 1024, "short_output": 16,
+            "background": 4, "background_input": 64, "background_output": 512,
+            "seed": seed}
+
+
+BASE_SCENARIOS = [
+    _multiturn(101),
+    _concurrent(202, 1),
+    _concurrent(203, 2),
+    _concurrent(204, 4),
+    _concurrent(205, 8),
+    _arrivals(304),
+]
+
+PROFILES = {
+    "radix": {"cache_type": "radix", "num_pages": 16384,
+              "scenarios": BASE_SCENARIOS},
+    "naive": {"cache_type": "naive", "num_pages": 16384,
+              "scenarios": BASE_SCENARIOS},
+    # 关闭 overlap 调度（MINISGL_DISABLE_OVERLAP_SCHEDULING=1）的对照档位：
+    # 若关闭后 S4 的 decode 间隔与尾延迟明显改善，说明 overlap 掩盖/放大了调度饥饿。
+    "radix-ns": {"cache_type": "radix", "num_pages": 16384,
+                 "env": {"MINISGL_DISABLE_OVERLAP_SCHEDULING": "1"},
+                 "scenarios": BASE_SCENARIOS},
+    "pressure": {"cache_type": "radix", "num_pages": 2048,
+                 "scenarios": [{"name": "S3-reuse", "kind": "reuse", "contexts": 8,
+                                "context_tokens": 1024, "repeats": 3, "max_tokens": 64,
+                                "seed": 303}]},
+}
+
+
+def command(model: str, profile: dict) -> list[str]:
+    return [sys.executable, "-m", "v02_server", "--model", model, "--dtype", "bfloat16",
+            "--tp-size", "1", "--attn", "fi", "--page-size", "1",
+            "--num-pages", str(profile["num_pages"]),
+            "--max-seq-len-override", str(MAX_SEQ_LEN_OVERRIDE),
+            "--max-prefill-length", str(PREFILL_BUDGET),
+            "--max-running-requests", str(MAX_RUNNING),
+            "--cuda-graph-max-bs", "0", "--cache-type", profile["cache_type"],
+            "--host", v01.HOST, "--port", str(v01.PORT)]
+
+
+def versions() -> dict:
+    script = (
+        "import json, platform, sys; "
+        "import torch, transformers; "
+        "print(json.dumps({'python': sys.version.split()[0], "
+        "'platform': platform.platform(), 'torch': torch.__version__, "
+        "'transformers': transformers.__version__, "
+        "'torch_cuda': torch.version.cuda}))"
+    )
+    return json.loads(v01.check_output([str(v01.VENV / "bin" / "python"), "-c", script]))
+
+
+def wait_ready(proc, monitor, ready_path: Path, model: str, timeout: float = 900.0) -> float:
+    start = time.monotonic()
+    deadline = start + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None or monitor.poll() is not None:
+            raise RuntimeError("服务或显存采样提前退出，请检查 server.log")
+        if ready_path.exists():
+            try:
+                info = v01.request("/v1/models")
+            except (ConnectionError, TimeoutError, socket.timeout, OSError):
+                time.sleep(1)
+                continue
+            ids = [entry["id"] for entry in info["data"]]
+            if ids != [model]:
+                raise RuntimeError(f"服务模型路径不匹配 {info}")
+            return time.monotonic() - start
+        time.sleep(0.5)
+    raise TimeoutError("启动超过 900 秒，请检查 server.log")
+
+
+def run_bench(sdir: Path, spec: dict, env: dict, timeout: float = 1800.0) -> int:
+    sdir.mkdir(parents=True, exist_ok=True)
+    v01.write_json(sdir / "spec.json", spec)
+    with (sdir / "bench.log").open("x") as log:
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "v02_bench.py"),
+             "--spec", str(sdir / "spec.json")],
+            cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
+    return completed.returncode
+
+
+def run_profile(out: Path, name: str, profile: dict, model: str, uuid: str,
+                base: dict) -> dict:
+    pdir = out / "profiles" / name
+    pdir.mkdir(parents=True, exist_ok=False)
+    env = dict(base)
+    env["AGENTSERVE_V02_PROBE"] = str(pdir / "scheduler.jsonl")
+    env["AGENTSERVE_V02_READY"] = str(pdir / "scheduler.ready")
+    env.update(profile.get("env") or {})
+    cmd = command(model, profile)
+    info: dict = {
+        "profile": name,
+        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "config": {"cache_type": profile["cache_type"], "num_pages": profile["num_pages"],
+                   "max_seq_len_override": MAX_SEQ_LEN_OVERRIDE,
+                   "max_prefill_length": PREFILL_BUDGET,
+                   "max_running_requests": MAX_RUNNING,
+                   "env": profile.get("env") or {},
+                   "scenarios": [scenario["name"] for scenario in profile["scenarios"]]},
+        "command": cmd,
+        "scenarios": {},
+        "bench_ok": True,
+    }
+    gpu = v01.preflight(uuid)
+    info["gpu_before"] = gpu
+    info["apps_before"] = v01.compute_apps(uuid)
+    for port in (v01.PORT, v01.PORT + 1):
+        with socket.socket() as sock:
+            sock.bind((v01.HOST, port))
+    print(f"[v02] profile {name} 启动：{gpu}", flush=True)
+    monitor = proc = None
+    old_handlers = {sig: signal.signal(sig, v01._raise_on_signal)
+                    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    error = None
+    try:
+        with (pdir / "gpu.csv").open("x") as csv, (pdir / "server.log").open("x") as server:
+            monitor = subprocess.Popen(
+                ["stdbuf", "-oL", "nvidia-smi", "-i", uuid,
+                 "--query-gpu=timestamp,memory.total,memory.used,memory.free,utilization.gpu",
+                 "--format=csv,noheader,nounits", "-lms", "250"],
+                stdout=csv, stderr=subprocess.STDOUT, env=env)
+            proc = subprocess.Popen(cmd, stdout=server, stderr=subprocess.STDOUT,
+                                    start_new_session=True, env=env)
+            ready_s = wait_ready(proc, monitor, pdir / "scheduler.ready", model)
+            info["ready_s"] = round(ready_s, 3)
+            print(f"[v02] profile {name} ready in {ready_s:.1f}s", flush=True)
+            for scenario in profile["scenarios"]:
+                started = time.perf_counter()
+                spec = {
+                    "host": v01.HOST, "port": v01.PORT, "model": model,
+                    "tokenizer": model, "out": str(pdir / "scenarios" / scenario["name"]),
+                    "timeout_s": 300, "seed": scenario["seed"],
+                    "scenario": dict(scenario), "warmup": dict(WARMUP),
+                }
+                code = run_bench(pdir / "scenarios" / scenario["name"], spec, env)
+                elapsed = time.perf_counter() - started
+                bench_json = pdir / "scenarios" / scenario["name"] / "bench.json"
+                bench = json.loads(bench_json.read_text(encoding="utf-8")) if bench_json.exists() else {}
+                info["scenarios"][scenario["name"]] = {
+                    "returncode": code, "elapsed_s": round(elapsed, 3),
+                    "requests": bench.get("requests"), "errors": bench.get("errors"),
+                }
+                if code != 0:
+                    info["bench_ok"] = False
+                print(f"[v02] {name}/{scenario['name']} rc={code} wall={elapsed:.1f}s", flush=True)
+                if proc.poll() is not None or monitor.poll() is not None:
+                    raise RuntimeError("服务在场景执行期间退出，请检查 server.log")
+    except BaseException as exc:  # 保留原始异常，同时确保资源清理与记录落盘
+        error = exc
+    finally:
+        for sig in old_handlers:
+            signal.signal(sig, signal.SIG_IGN)
+        killed = True
+        if proc is not None:
+            killed = v01.stop_group(proc)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                killed = False
+        if monitor is not None:
+            monitor.terminate()
+            try:
+                monitor.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                monitor.kill()
+                monitor.wait(timeout=10)
+        for sig, handler in old_handlers.items():
+            signal.signal(sig, handler)
+        time.sleep(2)
+        after = v01.check_gpu(uuid)
+        apps_after = v01.compute_apps(uuid)
+        new_pids = {app["pid"] for app in apps_after} - {app["pid"] for app in info["apps_before"]}
+        released = killed and not new_pids and after["used_mib"] <= info["gpu_before"]["used_mib"] + 512
+        info["cleanup"] = {
+            "before_used_mib": info["gpu_before"]["used_mib"],
+            "after_used_mib": after["used_mib"],
+            "apps_after": apps_after, "new_pids": sorted(new_pids),
+            "process_group_stopped": killed, "released": released,
+        }
+        info["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        info["error"] = None if error is None else f"{type(error).__name__}: {error}"
+        v01.write_json(pdir / "profile.json", info)
+        print(f"[v02] cleanup {name}: {info['cleanup']}", flush=True)
+        if not released:
+            raise RuntimeError(f"档位 {name} 未能确认资源释放，请核对 profile.json") from error
+    if error is not None:
+        raise error
+    return info
+
+
+def run(out: Path, uuid: str, profile_names: list[str]) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    v01.verify_source(ROOT / "third_party" / "mini-sglang")
+    commit = v01.verify_commit()
+    gpu = v01.preflight(uuid)
+    v01.prepare(out, uuid)
+    model = v01.prepared_model(out, uuid)
+    run_info = {
+        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "commit": commit,
+        "gpu_uuid": uuid,
+        "gpu": gpu,
+        "apps_before": v01.compute_apps(uuid),
+        "host": socket.gethostname(),
+        "model": model,
+        "versions": versions(),
+        "profiles": profile_names,
+        "warmup": WARMUP,
+        "status": "running",
+    }
+    v01.write_json(out / "run.json", run_info)
+    env = v01.base_env(uuid)
+    env["PYTHONPATH"] = str(ROOT / "scripts")
+    failures = []
+    for name in profile_names:
+        profile = PROFILES[name]
+        try:
+            run_profile(out, name, profile, model, uuid, env)
+        except BaseException as exc:
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+            print(f"[v02] profile {name} 失败：{exc}", flush=True)
+            break
+    run_info["status"] = "done" if not failures else "failed"
+    run_info["failures"] = failures
+    run_info["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    v01.write_json(out / "run.json", run_info)
+    trace_dir = out / "trace"
+    trace_dir.mkdir(exist_ok=True)
+    try:
+        with (trace_dir / "trace.log").open("x") as log:
+            subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "v02_trace.py"),
+                 "--out", str(trace_dir), "--tokenizer", model,
+                 "--sample", "200", "--scale", "0.1", "--plan"],
+                cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                timeout=300, check=True)
+        run_info["trace"] = "done"
+    except BaseException as exc:  # Trace 适配不阻塞基线；失败原因保留在 trace/error.txt
+        (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
+                                             encoding="utf-8")
+        run_info["trace"] = "failed"
+        print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
+    v01.write_json(out / "run.json", run_info)
+    try:
+        summary = analyze(out)
+        (out / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        from v02_analyze import render_markdown
+        (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
+        print("[v02] summary 已生成", flush=True)
+    except BaseException as exc:
+        failures.append(f"analyze: {type(exc).__name__}: {exc}")
+        print(f"[v02] 分析失败：{exc}", flush=True)
+    if failures:
+        return 1
+    return 0
+
+
+def default_out() -> Path:
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    return ROOT / "results" / f"v02-server-{stamp}-{secrets.token_hex(4)}"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AgentServe V0.2 基线实验")
+    parser.add_argument("stage", choices=("run", "analyze"))
+    parser.add_argument("--gpu", help="已获授权的 GPU UUID，例如 GPU-...")
+    parser.add_argument("--out", help="结果目录；默认 results/v02-server-<UTC 时间>-<后缀>")
+    parser.add_argument("--profiles", default=",".join(PROFILES),
+                        help="逗号分隔的档位，默认全部")
+    args = parser.parse_args()
+    os.umask(0o077)
+    os.chdir(ROOT)
+    out = Path(args.out) if args.out else default_out()
+    if args.stage == "analyze":
+        summary = analyze(out)
+        (out / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        from v02_analyze import render_markdown
+        (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
+        print("[v02] 重新分析完成", flush=True)
+        return 0
+    if not args.gpu or not v01.UUID_RE.fullmatch(args.gpu):
+        raise SystemExit("--gpu 必须是 nvidia-smi 显示的 GPU UUID")
+    profile_names = [item.strip() for item in args.profiles.split(",") if item.strip()]
+    unknown = set(profile_names) - set(PROFILES)
+    if unknown:
+        raise SystemExit(f"未知档位：{sorted(unknown)}")
+    py = v01.venv_python()
+    if not py.exists():
+        raise SystemExit("缺少 .venv-v01；先按 V0.1 说明准备环境")
+    env = v01.base_env(args.gpu)
+    if Path(sys.prefix).resolve() != v01.VENV.resolve():
+        if Path(sys.executable).absolute() == py.absolute():
+            raise SystemExit("虚拟环境解释器未正确加载，请检查 pyvenv.cfg")
+        os.execve(str(py), [str(py), str(Path(__file__).resolve()), "run",
+                            "--gpu", args.gpu, "--out", str(out),
+                            "--profiles", ",".join(profile_names)], env)
+    v01.require_python312(sys.implementation.name, sys.version_info)
+    for key in ("PYTHONPATH", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"):
+        os.environ.pop(key, None)
+    os.environ.update(env)
+    return run(out, args.gpu, profile_names)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -2,6 +2,8 @@
 [Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]*
 /.local/
 /.work-*/
+/.v02-test-tmp/
+/.v02-check.sh
 /third_party/mini-sglang/
 .venv*/
 venv/

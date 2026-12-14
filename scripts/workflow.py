@@ -94,6 +94,28 @@ exit "$status"
 """
 
 
+REMOTE_V02 = r"""
+set -eu
+umask 077
+cd "$HOME/projects/AgentServe"
+test "$(git rev-parse HEAD)" = "$1"
+test -z "$(git status --porcelain)"
+export PATH="$HOME/.local/bin:$PATH" CUDA_VISIBLE_DEVICES="$3"
+export AGENTSERVE_CUDA_HOME=/usr/local/cuda-12.4 OMP_NUM_THREADS=1 MAX_JOBS=2
+unset PYTHONPATH VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+out="results/$2"
+mkdir "$out"
+git rev-parse HEAD > "$out/commit.txt"
+status=0
+echo "Starting V0.2 run ($out)"
+.venv-v01/bin/python scripts/v02.py run --gpu "$3" --out "$out" --profiles "$4" >"$out/run.remote.log" 2>&1 || status=$?
+printf '%s\n' "$status" > "$out/exit.txt"
+echo "V02 exit $status"
+(cd "$out" && sha256sum -- * > SHA256SUMS)
+exit "$status"
+"""
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
@@ -198,20 +220,99 @@ def run_v01(head, uuid, *, offline=False):
     return proc.returncode
 
 
+def verify_v02(dest, head, status, uuid):
+    manifest = (dest / "SHA256SUMS").read_text().splitlines()
+    expected = sorted(f"{v01.file_sha256(p)}  {p.name}" for p in dest.iterdir()
+                      if p.name != "SHA256SUMS")
+    if sorted(manifest) != expected:
+        raise ValueError("V0.2 result checksum or file list mismatch")
+    if (dest / "commit.txt").read_text().strip() != head or int((dest / "exit.txt").read_text()) != status:
+        raise ValueError("V0.2 commit or exit status mismatch")
+    run = json.loads((dest / "run.json").read_text(encoding="utf-8"))
+    prep = json.loads((dest / "prepare.json").read_text(encoding="utf-8"))
+    if (run.get("commit") != head or prep.get("commit") != head
+            or (run.get("gpu_uuid") or "").lower() != uuid.lower()
+            or prep.get("revision") != v01.REV
+            or prep.get("weight_sha256") != v01.WEIGHT_SHA256):
+        raise ValueError("V0.2 identity, weights or GPU mismatch")
+    for name in ("summary.json", "summary.md"):
+        if not (dest / name).is_file() or not (dest / name).stat().st_size:
+            raise ValueError(f"Missing or empty {name}")
+    profiles = sorted(p for p in (dest / "profiles").glob("*") if p.is_dir())
+    if not profiles:
+        raise ValueError("No V0.2 profiles")
+    for pdir in profiles:
+        info = json.loads((pdir / "profile.json").read_text(encoding="utf-8"))
+        cleanup = info.get("cleanup") or {}
+        if not cleanup.get("process_group_stopped") or not cleanup.get("released"):
+            raise ValueError(f"{pdir.name} cleanup not verified")
+        if not v01.has_gpu_sample(pdir / "gpu.csv"):
+            raise ValueError(f"{pdir.name} missing GPU samples")
+        if (pdir / "scheduler.jsonl").stat().st_size == 0:
+            raise ValueError(f"{pdir.name} empty scheduler trace")
+        scenarios = sorted(s for s in (pdir / "scenarios").glob("*") if s.is_dir())
+        if not scenarios:
+            raise ValueError(f"{pdir.name} has no scenarios")
+        for sdir in scenarios:
+            for name in ("client.jsonl", "bench.json", "spec.json"):
+                if not (sdir / name).is_file():
+                    raise ValueError(f"{pdir.name}/{sdir.name} missing {name}")
+            bench = json.loads((sdir / "bench.json").read_text(encoding="utf-8"))
+            if not bench.get("requests") or bench.get("errors"):
+                raise ValueError(f"{pdir.name}/{sdir.name} incomplete or had errors")
+
+
+def run_v02(head, uuid, profiles, *, offline=False):
+    name = time.strftime("v02-server-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
+    print("Remote V0.2 job", name, flush=True)
+    script = REMOTE_V02
+    if offline:
+        # 仅复用这台机器上已校验的快照；prepare 仍会复核模型配置和权重。
+        script = (
+            f'export HF_HOME="$HOME/.cache/agentserve/hf-verified-{v01.REV[:8]}"\n'
+            'export HF_HUB_CACHE="$HF_HOME/hub" HF_HUB_OFFLINE=1 UV_OFFLINE=1\n'
+            + script
+        )
+    proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
+                           f"bash -s -- {head} {name} {uuid} {profiles}"],
+                          input=script.encode("ascii"))
+    if proc.returncode == 255:
+        raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
+    dest = fetch(name)
+    if proc.returncode:
+        print("V0.2 run exited", proc.returncode, "; results kept at", dest, file=sys.stderr)
+        print("See run.remote.log / profiles/*/server.log on the experiment machine.", file=sys.stderr)
+        return proc.returncode
+    verify_v02(dest, head, proc.returncode, uuid)
+    if published() != head:
+        raise SystemExit("Branch changed during deployment")
+    print("Verified V0.2 transfer, commit, cleanup, checksums and summaries")
+    return 0
+
+
 def main():
     os.chdir(ROOT)
     args = argparse.ArgumentParser()
     mode = args.add_mutually_exclusive_group()
     mode.add_argument("--fetch", metavar="RESULT_DIRECTORY")
     mode.add_argument("--v01-gpu", metavar="GPU_UUID", help="Run V0.1 after CPU checks on this authorized GPU")
+    mode.add_argument("--v02-gpu", metavar="GPU_UUID", help="Run V0.2 after CPU checks on this authorized GPU")
     args.add_argument("--v01-offline", action="store_true",
                       help="Use the server's installed packages and verified model cache for V0.1")
+    args.add_argument("--v02-offline", action="store_true",
+                      help="Use the server's installed packages and verified model cache for V0.2")
+    args.add_argument("--v02-profiles", default="radix,naive,radix-ns,pressure",
+                      help="Comma-separated V0.2 profiles (default: all four)")
     args.add_argument("--deploy-key", action="store_true", help="Use configured github-agentserve alias")
     opts = args.parse_args()
     if opts.v01_offline and not opts.v01_gpu:
         args.error("--v01-offline requires --v01-gpu")
+    if opts.v02_offline and not opts.v02_gpu:
+        args.error("--v02-offline requires --v02-gpu")
     if opts.v01_gpu and not v01.UUID_RE.fullmatch(opts.v01_gpu):
         args.error("--v01-gpu requires one authorized GPU UUID")
+    if opts.v02_gpu and not v01.UUID_RE.fullmatch(opts.v02_gpu):
+        args.error("--v02-gpu requires one authorized GPU UUID")
     if opts.fetch:
         fetch(opts.fetch)
         return 0
@@ -240,6 +341,8 @@ def main():
     print("Verified commit, remote exit and SHA256. CPU exit", proc.returncode)
     if proc.returncode == 0 and opts.v01_gpu:
         return run_v01(head, opts.v01_gpu, offline=opts.v01_offline)
+    if proc.returncode == 0 and opts.v02_gpu:
+        return run_v02(head, opts.v02_gpu, opts.v02_profiles, offline=opts.v02_offline)
     return proc.returncode
 
 
