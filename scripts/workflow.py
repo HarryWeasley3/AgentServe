@@ -104,6 +104,27 @@ exit "$status"
 """
 
 
+REMOTE_V02_CPU = r"""
+set -eu
+umask 077
+cd "$HOME/projects/AgentServe"
+test "$(git rev-parse HEAD)" = "$1"
+test -z "$(git status --porcelain)"
+export PATH="$HOME/projects/AgentServe/.venv-v01/bin:$HOME/.local/bin:$PATH"
+export CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
+unset PYTHONPATH VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+out="results/$2"
+mkdir "$out"
+git rev-parse HEAD > "$out/commit.txt"
+status=0
+echo "Starting V0.2 CPU microbenchmark ($out)"
+.venv-v01/bin/python scripts/v02_cpu.py --out "$out" >"$out/cpu.remote.log" 2>&1 || status=$?
+printf '%s\n' "$status" > "$out/exit.txt"
+echo "V02 CPU microbenchmark exit $status"
+(cd "$out" && for f in *; do [ -f "$f" ] && sha256sum "$f"; done > SHA256SUMS)
+exit "$status"
+"""
+
 REMOTE_V02 = r"""
 set -eu
 umask 077
@@ -298,6 +319,53 @@ def verify_v02(dest, head, status, uuid):
                 raise ValueError(f"{pdir.name}/{sdir.name} incomplete or had errors")
 
 
+def run_cpu_bench(head) -> int:
+    name = time.strftime("v02-cpu-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
+    print("Remote V0.2 CPU microbenchmark", name, flush=True)
+    proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
+                           f"bash -s -- {head} {name}"],
+                          input=REMOTE_V02_CPU.encode("ascii"))
+    if proc.returncode == 255:
+        raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
+    dest = fetch(name)
+    if proc.returncode:
+        print("V0.2 CPU microbenchmark exited", proc.returncode, "; results kept at", dest,
+              file=sys.stderr)
+        return proc.returncode
+    verify_cpu(dest, head, proc.returncode)
+    if published() != head:
+        raise SystemExit("Branch changed during CPU microbenchmark")
+    print("Verified V0.2 CPU microbenchmark transfer, commit and checksums")
+    return 0
+
+
+def verify_cpu(dest, head, status):
+    manifest = {}
+    for line in (dest / "SHA256SUMS").read_text().splitlines():
+        digest, _, name = line.partition("  ")
+        if name:
+            manifest[name] = digest
+    present = sorted(p.name for p in dest.iterdir()
+                     if p.is_file() and p.name != "SHA256SUMS")
+    if sorted(manifest) != present:
+        raise ValueError("V0.2 CPU result file list mismatch")
+    for name in present:
+        if manifest[name] != v01.file_sha256(dest / name):
+            raise ValueError(f"V0.2 CPU checksum mismatch: {name}")
+    if (dest / "commit.txt").read_text().strip() != head or int((dest / "exit.txt").read_text()) != status:
+        raise ValueError("V0.2 CPU commit or exit status mismatch")
+    cpu = json.loads((dest / "cpu.json").read_text(encoding="utf-8"))
+    if (cpu.get("meta", {}).get("page_size") != 1
+            or cpu.get("meta", {}).get("device") != "cpu"
+            or not cpu.get("results")):
+        raise ValueError("Unexpected CPU microbenchmark payload")
+    for row in cpu["results"]:
+        if not row.get("insert", {}).get("count") or not row.get("evictions"):
+            raise ValueError("Incomplete CPU microbenchmark row")
+    if not (dest / "cpu.md").stat().st_size:
+        raise ValueError("Empty CPU microbenchmark markdown")
+
+
 def run_v02(head, uuid, profiles, *, offline=False, trace=False):
     name = time.strftime("v02-server-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
     print("Remote V0.2 job", name, flush=True)
@@ -333,6 +401,8 @@ def main():
     mode.add_argument("--fetch", metavar="RESULT_DIRECTORY")
     mode.add_argument("--v01-gpu", metavar="GPU_UUID", help="Run V0.1 after CPU checks on this authorized GPU")
     mode.add_argument("--v02-gpu", metavar="GPU_UUID", help="Run V0.2 after CPU checks on this authorized GPU")
+    mode.add_argument("--v02-cpu", action="store_true",
+                      help="Run the V0.2 CPU prefix-cache microbenchmark after CPU checks")
     args.add_argument("--v01-offline", action="store_true",
                       help="Use the server's installed packages and verified model cache for V0.1")
     args.add_argument("--v02-offline", action="store_true",
@@ -381,6 +451,8 @@ def main():
     print("Verified commit, remote exit and SHA256. CPU exit", proc.returncode)
     if proc.returncode == 0 and opts.v01_gpu:
         return run_v01(head, opts.v01_gpu, offline=opts.v01_offline)
+    if proc.returncode == 0 and opts.v02_cpu:
+        return run_cpu_bench(head)
     if proc.returncode == 0 and opts.v02_gpu:
         return run_v02(head, opts.v02_gpu, opts.v02_profiles, offline=opts.v02_offline,
                        trace=opts.v02_trace)

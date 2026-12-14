@@ -586,5 +586,42 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(summary["violations"], 1)
 
 
+class WorkflowCpuTests(unittest.TestCase):
+    @staticmethod
+    def _write(out: Path, payload: dict, commit: str) -> None:
+        import workflow
+
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "cpu.json").write_text(json.dumps(payload), encoding="utf-8")
+        (out / "cpu.md").write_text("# cpu\n", encoding="utf-8")
+        (out / "cpu.remote.log").write_text("log\n", encoding="utf-8")
+        (out / "commit.txt").write_text(commit + "\n", encoding="utf-8")
+        (out / "exit.txt").write_text("0\n", encoding="utf-8")
+        lines = [f"{workflow.v01.file_sha256(path)}  {path.name}"
+                 for path in sorted(out.iterdir())]
+        (out / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_verify_cpu_accepts_complete_manifest(self):
+        import workflow
+
+        with scratch_dir() as tmp:
+            out = Path(tmp) / "res"
+            self._write(out, {"meta": {"page_size": 1, "device": "cpu"},
+                              "results": [{"insert": {"count": 1},
+                                           "evictions": [{"fraction": 0.05}]}]}, "abc123")
+            workflow.verify_cpu(out, "abc123", 0)
+
+    def test_verify_cpu_rejects_unexpected_payload(self):
+        import workflow
+
+        with scratch_dir() as tmp:
+            out = Path(tmp) / "res"
+            self._write(out, {"meta": {"page_size": 4, "device": "cpu"},
+                              "results": [{"insert": {"count": 1},
+                                           "evictions": [{"fraction": 0.05}]}]}, "abc123")
+            with self.assertRaises(ValueError):
+                workflow.verify_cpu(out, "abc123", 0)
+
+
 if __name__ == "__main__":
     unittest.main()
