@@ -438,10 +438,10 @@ def render_markdown(summary: dict) -> str:
                          f"命中 token 占比 {engine.get('cache_hit_ratio')}")
             delta = engine.get("token_step_delta") or {}
             if delta.get("count"):
-                lines.append(f"- token 步数（引擎-客户端）均值 {delta.get('mean')}，"
+                lines.append(f"- token 步数（引擎-客户端）均值 {delta.get('mean')}、"
                              f"范围 {delta.get('min')}..{delta.get('max')}，"
-                             f"完全一致 {engine.get('token_count_mismatch_count')} 个不一致"
-                             f"（引擎 {engine.get('engine_tokens')} 个 token）")
+                             f"不一致 {engine.get('token_count_mismatch_count')} 个"
+                             f"（引擎 token {engine.get('engine_tokens')} 个）")
             streams = client.get("streams") or {}
             if streams:
                 parts = []

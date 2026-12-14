@@ -239,11 +239,20 @@ def run_v01(head, uuid, *, offline=False):
 
 
 def verify_v02(dest, head, status, uuid):
-    manifest = (dest / "SHA256SUMS").read_text().splitlines()
-    expected = sorted(f"{v01.file_sha256(p)}  {p.name}" for p in dest.iterdir()
-                      if p.name != "SHA256SUMS")
-    if sorted(manifest) != expected:
-        raise ValueError("V0.2 result checksum or file list mismatch")
+    # 远端清单只覆盖顶层文件；profiles/ 与 trace/ 由后面的结构检查保证。
+    manifest = {}
+    for line in (dest / "SHA256SUMS").read_text().splitlines():
+        digest, _, name = line.partition("  ")
+        if name:
+            manifest[name] = digest
+    manifest.pop("SHA256SUMS", None)
+    present = sorted(p.name for p in dest.iterdir()
+                     if p.is_file() and p.name != "SHA256SUMS")
+    if sorted(manifest) != present:
+        raise ValueError("V0.2 result file list mismatch")
+    for name in present:
+        if manifest[name] != v01.file_sha256(dest / name):
+            raise ValueError(f"V0.2 checksum mismatch: {name}")
     if (dest / "commit.txt").read_text().strip() != head or int((dest / "exit.txt").read_text()) != status:
         raise ValueError("V0.2 commit or exit status mismatch")
     run = json.loads((dest / "run.json").read_text(encoding="utf-8"))
