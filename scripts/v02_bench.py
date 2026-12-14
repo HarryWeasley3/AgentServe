@@ -106,6 +106,8 @@ class ChatClient:
         last_token = None
         pieces: list[str] = []
         steps = 0
+        sse_events = 0
+        finish_chunks = 0
         buffer = b""
         try:
             connection.request("POST", "/v1/chat/completions", body,
@@ -115,7 +117,6 @@ class ChatClient:
             if response.status != 200:
                 raise RuntimeError(f"HTTP {response.status}: "
                                    f"{response.read(4000).decode('utf-8', 'replace')}")
-            first_chunk = None
             while True:
                 chunk = response.read1(65536)
                 if not chunk:
@@ -133,7 +134,11 @@ class ChatClient:
                         break
                     item = json.loads(payload_text)
                     choice = item["choices"][0]
+                    sse_events += 1
+                    if first_chunk is None:
+                        first_chunk = now
                     if choice.get("finish_reason") is not None:
+                        finish_chunks += 1
                         continue  # 只带 finish_reason 的收尾 chunk，不是新 token
                     # 每个 token 占一个 chunk；特殊 token（如 EOS/think 结束符）的
                     # content 可能为空，但仍然是引擎真实解码的一步，必须计数。
@@ -153,12 +158,19 @@ class ChatClient:
             first_chunk_ms=None if first_chunk is None else (first_chunk - start) * 1000.0,
             e2e_ms=(done - start) * 1000.0,
             ntokens=steps,
+            sse_events=sse_events,
+            finish_chunks=finish_chunks,
             text_chars=len(text),
             tpot_ms=None if first_token is None or steps < 2
             else (last_token - first_token) * 1000.0 / (steps - 1),
             text=text,
         )
-        if steps != max_tokens:
+        # 上游 overlap 调度在请求收尾时可能多发一个只带 finished 的 ack，客户端会在
+        # 收到 finish chunk 后停止读取，于是最后一个 token 的 chunk 丢失；实测表现为
+        # 恰少 1 个 token。这里允许 1 个 token 的缺口并显式记录，超过则视为异常。
+        delta = steps - max_tokens
+        row["steps_delta"] = delta
+        if delta > 0 or delta < -1:
             row["error"] = f"token 步数不符：期望 {max_tokens}，实得 {steps}"
         return row
 

@@ -158,9 +158,21 @@ def run_profile(out: Path, name: str, profile: dict, model: str, uuid: str,
     gpu = v01.preflight(uuid)
     info["gpu_before"] = gpu
     info["apps_before"] = v01.compute_apps(uuid)
+    # 上一个 profile 服务退出后，监听端口上仍可能残留 TIME_WAIT 连接；不设
+    # SO_REUSEADDR 时 bind 会直接报 EADDRINUSE，让后续 profile 全部失败。这里
+    # 还留出最多 10 秒重试窗口，避免服务进程刚退出、端口尚未回收的竞态。
     for port in (v01.PORT, v01.PORT + 1):
-        with socket.socket() as sock:
-            sock.bind((v01.HOST, port))
+        deadline = time.monotonic() + 10.0
+        while True:
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    sock.bind((v01.HOST, port))
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.5)
     print(f"[v02] profile {name} 启动：{gpu}", flush=True)
     monitor = proc = None
     old_handlers = {sig: signal.signal(sig, v01._raise_on_signal)
