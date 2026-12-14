@@ -128,16 +128,20 @@ def run_size(size_tokens: int, ops: int, seed: int) -> dict[str, Any]:
         tic = time.perf_counter_ns()
         result = cache.insert_prefix(ids, indices)
         insert_samples.append((time.perf_counter_ns() - tic) / 1e6)
-        # 第一条上下文新建共享前缀节点（cached_len=0），后续上下文只追加唯
-        # 一尾部（cached_len=SHARED_LEN）；handle 的长度应覆盖整条上下文。
-        assert result.cached_len in (0, SHARED_LEN), result
+        # 第一条上下文新建共享前缀节点（cached_len=0），后续上下文通常只追加
+        # 唯一尾部；随机尾部偶发与已有内容撞前缀时，cached_len 会略大于共享
+        # 前缀长度，因此这里只校验 handle 覆盖整条上下文。
+        assert 0 <= result.cached_len <= len(ids), result
         assert result.handle.cached_len == len(ids), result.handle.cached_len
         contexts.append(ids)
 
-    # 共享前缀只缓存一份，因此真实缓存 token 数 = 共享前缀 + 每个上下文的唯一尾部。
-    total_tokens = SHARED_LEN + count * TAIL_LEN
+    # 共享前缀只缓存一份，因此缓存 token 数约等于共享前缀 + 每个上下文的唯一
+    # 尾部；随机尾部偶发撞前缀会让实际值略小，用实际 evictable_size 记录规模。
+    expected_tokens = SHARED_LEN + count * TAIL_LEN
     evictable = cache.evictable_size
-    assert evictable == total_tokens, (evictable, total_tokens)
+    assert evictable <= expected_tokens, (evictable, expected_tokens)
+    assert evictable >= expected_tokens - count, (evictable, expected_tokens)
+    total_tokens = evictable
 
     # 命中：均匀抽样已经完整缓存的上下文，match 应当返回整条长度。
     for _ in range(min(ops, count)):
@@ -147,14 +151,18 @@ def run_size(size_tokens: int, ops: int, seed: int) -> dict[str, Any]:
         hit_samples.append((time.perf_counter_ns() - tic) / 1e6)
         assert result.cuda_handle.cached_len == len(ids), result.cuda_handle.cached_len
 
-    # 部分命中：共享前缀命中 384 token，尾部唯一；这是多轮 Agent 的常见形态。
+    # 部分命中：共享前缀命中 384 token，尾部是全新的随机内容；这是多轮 Agent
+    # 的常见形态（历史被复用、新请求带新问题）。随机尾部偶尔会和已有尾部撞上
+    # 开头几个 token，因此只要求命中长度不小于共享前缀。
+    gen = torch.Generator().manual_seed(seed + 3)
     for _ in range(min(ops, count)):
-        tail = tails[rng.randrange(count)]
-        ids = torch.cat([prefix, tail])
+        ids = torch.cat([prefix, torch.randint(1, 32000, (TAIL_LEN,), generator=gen,
+                                                dtype=torch.int32)])
         tic = time.perf_counter_ns()
         result = cache.match_prefix(ids)
         partial_samples.append((time.perf_counter_ns() - tic) / 1e6)
-        assert result.cuda_handle.cached_len == SHARED_LEN, result.cuda_handle.cached_len
+        matched = result.cuda_handle.cached_len
+        assert SHARED_LEN <= matched <= len(ids), matched
 
     # 完全未命中：随机序列，match 应返回 0。
     gen = torch.Generator().manual_seed(seed + 7)
