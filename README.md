@@ -48,16 +48,48 @@ python scripts/workflow.py --fetch "实际结果目录名"
 
 ### V0.1 单卡推理部署
 
-固定版本 Mini-SGLang 与 Qwen/Qwen3-0.6B 已在共享服务器完成适配。`scripts/v01.py` 现在要求显式传入获授权的 GPU UUID，默认只监听 `127.0.0.1`，并在正常结束或异常退出时清理自己创建的服务进程组，随后核对显存是否回落。阶段分为 `env`（创建 `.venv-v01` 并安装固定依赖）、`prepare`（CUDA/FlashInfer 算子自检、下载并校验权重）、`run`（启动单卡服务并执行 3 组两轮请求）和 `all`。
+#### 准备 Python 3.12
+
+推理环境遵循固定版 Mini-SGLang 的 [README](https://github.com/sgl-project/mini-sglang/blob/9a91cfafe754aa85daee49998176275667eb58f2/README.md) 和 [Dockerfile](https://github.com/sgl-project/mini-sglang/blob/9a91cfafe754aa85daee49998176275667eb58f2/Dockerfile)，采用 CPython 3.12.x。先在服务器个人账户下检查已有解释器。以下命令不安装推理依赖，也不使用 GPU。
 
 ```bash
-export PATH="$HOME/.local/bin:$PATH"
-export AGENTSERVE_CUDA_HOME=/usr/local/cuda-12.4
-cd ~/projects/AgentServe
-python3 scripts/v01.py all --gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx \
-    --out results/v01-server-$(date -u +%Y%m%dT%H%M%SZ)
+export PATH="$HOME/.local/bin:$PATH" CUDA_VISIBLE_DEVICES=''
+uv python find --no-project --system --no-python-downloads cpython@3.12
 ```
 
-`env` 阶段只在个人目录安装依赖，`prepare` 和 `run` 自动切换到 `.venv-v01` 的 Python 3.12。模型通过 `HF_ENDPOINT=https://hf-mirror.com` 下载到个人缓存，权重 SHA256 与固定修订不一致时立即停止。运行前必须确认该 GPU 已获单卡授权，并先用 `nvidia-smi`/`gpustat` 查看占用；`run` 阶段要求至少 8 GiB 空闲显存。结果目录包含 `env.json`、`prepare.json`、`dependencies.txt`、`gpu.csv`、`responses.jsonl`、`server.log` 和 `cleanup.json`，回传本地后核对提交号与文件哈希，原始日志和权重不提交仓库。
+若未找到 3.12，使用下列命令单独安装。这里选择 3.12.12 是因为服务器的 uv 0.9.30 收录了此版本。上游未指定补丁号。`--no-bin` 避免在个人可执行目录中替换命令，系统 Python 保持不变。
 
-个人 RTX 3060 使用同一入口，但需传入本机对应 GPU 的 UUID，并在独立的 Windows/WSL 环境中运行。V0.1 验收通过前不进入 V0.2，也不做性能优化。
+```bash
+UV_HTTP_TIMEOUT=1200 uv python install --no-bin 3.12.12
+uv python find --no-project --system --no-python-downloads cpython@3.12
+```
+
+若 GitHub Releases 仍超时，可在网络畅通的电脑上根据 [uv 0.9.30 的下载清单](https://github.com/astral-sh/uv/blob/0.9.30/crates/uv-python/download-metadata.json) 获取 `cpython-3.12.12-linux-x86_64-gnu` 对应的 [Linux 安装包](https://github.com/astral-sh/python-build-standalone/releases/download/20260203/cpython-3.12.12%2B20260203-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz)。确认 SHA256 与下方一致后，用同一 SSH 别名通过 SCP 传至服务器个人目录 `~/.cache/agentserve/python-dist/20260203/`，保留下方文件名中的加号。只传安装包，不复制 Windows 虚拟环境。在服务器上再次校验并从本地文件安装。
+
+```bash
+mirror="$HOME/.cache/agentserve/python-dist"
+archive="$mirror/20260203/cpython-3.12.12+20260203-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+digest=5164e8ddfca4b0b04a160e11bf411bc453e6c2f8f111f6a9bbd152a1b1a6d7b4
+printf '%s  %s\n' "$digest" "$archive" | sha256sum -c - &&
+    UV_PYTHON_INSTALL_MIRROR="file://$mirror" uv python install --offline --no-bin 3.12.12 &&
+    uv python find --no-project --system --no-python-downloads cpython@3.12
+```
+
+#### 运行与验收
+
+共享服务器的真实推理尚未验收。默认运行 `python scripts/workflow.py` 只进行 CPU 验收。以下命令需要先将已审查的本地修复发布到 GitHub，并确认实验室单卡授权有效。先核对 `gpustat` 和 `nvidia-smi` 的输出，再把示例中的占位符替换为获授权的完整 UUID。显卡编号可能变化，请勿只凭编号选择。
+
+```powershell
+ssh -F .local/ssh_config -o ForwardAgent=no -o StrictHostKeyChecking=yes agentserve-server "gpustat && nvidia-smi -L && nvidia-smi"
+python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+```
+
+工作流先核对版本并完成两端 CPU 测试。通过后在服务器个人目录创建唯一的结果目录，依次运行以下三个阶段。任一阶段失败都会停止后续任务，正常返回时会通过 SCP 回传已有日志，核对文件列表、SHA256、提交号和退出码。SSH 中断时须先检查任务和资源是否仍在运行，再按上文的 `--fetch` 方法取回结果，不能直接判定测试通过。
+
+- `env` 使用已安装的 CPython 3.12 在 `.venv-v01` 建立独立环境，支持系统或 uv 管理的解释器。首次创建可用 `AGENTSERVE_PYTHON` 指定 3.12 路径。部署期间禁止自动下载解释器，版本不符时停止并保留现场。实际补丁版本和依赖清单见 `env.json` 与 `dependencies.txt`。实验机的同名命令只输出进程列表，脚本在独立环境中安装 `gpustat==1.1.1` 读取 JSON。每次启动算子测试和推理前，要求指定卡上无计算进程、利用率为零且空闲显存至少 8 GiB。
+- `prepare` 验证单卡 UUID、BF16 矩阵乘法以及 FlashInfer RMSNorm 和 SiLU 的数值结果，随后从 `https://hf-mirror.com` 下载固定修订的 Qwen3-0.6B，校验权重 SHA256 和模型配置。
+- `run` 复核准备记录和权重，只监听 `127.0.0.1:1919`，执行三组串行的两轮对话。每次启动 GPU 阶段前均检查指定显卡，要求至少 8 GiB 空闲显存。结束时只停止本次创建的进程组。若存在新增计算进程或整卡占用高于启动前 512 MiB 以上，结果需人工复核，不能据此判定其他用户的进程属于本项目。
+
+结果保存在 `results/returned/v01-server-<UTC 时间>-<后缀>/`。各阶段的 `*.remote.log`、`*.exit` 可用于定位失败。成功时还应检查 `env.json`、`prepare.json`、`responses.jsonl`、`server.log` 和 `cleanup.json`。`gpu.csv` 依次记录时间、总显存、已用显存、空闲显存（MiB）和 GPU 利用率（%），包含整卡其他进程的影响。原始结果不提交。
+
+在已同步的 Linux 环境中，也可用 `python3 scripts/v01.py all --gpu "$GPU_UUID"` 依次运行三个阶段。单独分阶段调用时必须传入相同的 `--out` 目录。手动调用不包含自动回传。个人 RTX 3060 6GB 需另行制定显存预算，当前 8 GiB 检查不适用于该卡。两种设备分别验收。

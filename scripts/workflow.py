@@ -1,6 +1,7 @@
-"""Run the CPU acceptance test from a clean, published local main branch."""
+"""Run CPU acceptance and optionally V0.1 from a clean, published local main."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -9,7 +10,12 @@ import subprocess
 import sys
 import time
 
-from check_host import ALIAS, ROOT, ssh_options
+if __package__:
+    from .check_host import ALIAS, ROOT, ssh_options
+    from . import v01
+else:
+    from check_host import ALIAS, ROOT, ssh_options
+    import v01
 
 ORIGIN = "https://github.com/HarryWeasley3/AgentServe.git"
 DEPLOY = "git@github-agentserve:HarryWeasley3/AgentServe.git"
@@ -62,6 +68,31 @@ printf '%s\n' "$status" > "$out/exit.txt"
 exit "$status"
 """
 
+REMOTE_V01 = r"""
+set -eu
+umask 077
+cd "$HOME/projects/AgentServe"
+test "$(git rev-parse HEAD)" = "$1"
+test -z "$(git status --porcelain)"
+export PATH="$HOME/.local/bin:$PATH" CUDA_VISIBLE_DEVICES="$3"
+export AGENTSERVE_CUDA_HOME=/usr/local/cuda-12.4 OMP_NUM_THREADS=1 MAX_JOBS=2
+unset PYTHONPATH VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+out="results/$2"
+mkdir "$out"
+git rev-parse HEAD > "$out/commit.txt"
+status=0
+for stage in env prepare run; do
+    echo "Starting $stage ($out)"
+    python3 scripts/v01.py "$stage" --gpu "$3" --out "$out" >"$out/$stage.remote.log" 2>&1 || status=$?
+    printf '%s\n' "$status" > "$out/$stage.exit"
+    echo "$stage exit $status"
+    if [ "$status" -ne 0 ]; then break; fi
+done
+printf '%s\n' "$status" > "$out/exit.txt"
+(cd "$out" && sha256sum -- * > SHA256SUMS)
+exit "$status"
+"""
+
 
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
@@ -103,12 +134,72 @@ def verify(dest, head, status):
         raise ValueError("Commit or exit status mismatch")
 
 
+def verify_v01(dest, head, status, uuid):
+    # 失败时也验证并保留已生成的文件，不要求后续阶段有结果。
+    manifest = (dest / "SHA256SUMS").read_text().splitlines()
+    expected = sorted(f"{v01.file_sha256(p)}  {p.name}" for p in dest.iterdir()
+                      if p.name != "SHA256SUMS")
+    if sorted(manifest) != expected:
+        raise ValueError("V0.1 result checksum or file list mismatch")
+    if (dest / "commit.txt").read_text().strip() != head or int((dest / "exit.txt").read_text()) != status:
+        raise ValueError("V0.1 commit or exit status mismatch")
+    for stage in ("env", "prepare", "run"):
+        code = int((dest / f"{stage}.exit").read_text())
+        if not (dest / f"{stage}.remote.log").is_file():
+            raise ValueError(f"Missing {stage} log")
+        if code:
+            if code != status:
+                raise ValueError("Stage exit status mismatch")
+            return
+    if status:
+        raise ValueError("Missing failed stage")
+    env, prep, cleanup = [json.loads((dest / name).read_text(encoding="utf-8"))
+                          for name in ("env.json", "prepare.json", "cleanup.json")]
+    if not re.fullmatch(r"Python 3\.12\.\d+", env.get("python", "")):
+        raise ValueError("Expected Python 3.12.x in V0.1 environment")
+    if (any(r["commit"] != head for r in (env, prep, cleanup))
+            or any(id_.lower() != uuid.lower() for id_ in
+                   (env["gpu"]["uuid"], prep["gpu"]["uuid"], cleanup["gpu_uuid"]))
+            or env["upstream"] != v01.COMMIT or prep["revision"] != v01.REV
+            or prep["weight_sha256"] != v01.WEIGHT_SHA256
+            or not cleanup["released"] or not cleanup["process_group_stopped"]):
+        raise ValueError("V0.1 identity, weights or cleanup mismatch")
+    if not v01.has_gpu_sample(dest / "gpu.csv"):
+        raise ValueError("Missing GPU sample")
+    for name in ("dependencies.txt", "server.log"):
+        if not (dest / name).stat().st_size:
+            raise ValueError(f"Empty {name}")
+    rows = [json.loads(line) for line in (dest / "responses.jsonl").read_text(encoding="utf-8").splitlines()]
+    if ([(r["case"], r["turn"]) for r in rows] != [(i, t) for i in (1, 2, 3) for t in (1, 2)]
+            or any("error" in r or not r.get("response") for r in rows)):
+        raise ValueError("Incomplete V0.1 responses")
+
+
+def run_v01(head, uuid):
+    name = time.strftime("v01-server-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
+    print("Remote V0.1 job", name, flush=True)
+    proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
+                           f"bash -s -- {head} {name} {uuid}"], input=REMOTE_V01.encode("ascii"))
+    if proc.returncode == 255:
+        raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
+    dest = fetch(name)
+    verify_v01(dest, head, proc.returncode, uuid)
+    if published() != head:
+        raise SystemExit("Branch changed during deployment")
+    print("Verified V0.1 transfer, commit and exit status", proc.returncode)
+    return proc.returncode
+
+
 def main():
     os.chdir(ROOT)
     args = argparse.ArgumentParser()
-    args.add_argument("--fetch", metavar="RESULT_DIRECTORY")
+    mode = args.add_mutually_exclusive_group()
+    mode.add_argument("--fetch", metavar="RESULT_DIRECTORY")
+    mode.add_argument("--v01-gpu", metavar="GPU_UUID", help="Run V0.1 after CPU checks on this authorized GPU")
     args.add_argument("--deploy-key", action="store_true", help="Use configured github-agentserve alias")
     opts = args.parse_args()
+    if opts.v01_gpu and not v01.UUID_RE.fullmatch(opts.v01_gpu):
+        args.error("--v01-gpu requires one authorized GPU UUID")
     if opts.fetch:
         fetch(opts.fetch)
         return 0
@@ -135,6 +226,8 @@ def main():
     if published() != head:
         raise SystemExit("Branch changed during test")
     print("Verified commit, remote exit and SHA256. CPU exit", proc.returncode)
+    if proc.returncode == 0 and opts.v01_gpu:
+        return run_v01(head, opts.v01_gpu)
     return proc.returncode
 
 
