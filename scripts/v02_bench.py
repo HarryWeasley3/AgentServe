@@ -325,6 +325,7 @@ def main() -> int:
     scenario = spec["scenario"]
     rows: list[dict] = []
     started = time.perf_counter()
+    measure_start: float | None = None
     started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     log = (out / "client.jsonl").open("x", encoding="utf-8")
     lock = threading.Lock()
@@ -354,20 +355,33 @@ def main() -> int:
                                        warmup["max_tokens"])
                 row.pop("text", None)
                 emit({**row, "warmup": 1, "index": -(index + 1)})
+        # 正式测量窗口从预热结束开始：预热请求的耗时（首次 kernel 编译、分配路径
+        # 预热）计入吞吐分母会系统性低估正式吞吐，因此单独记一个窗口。
+        measure_start = time.perf_counter()
         SCENARIO_FUNCS[scenario["kind"]](client, scenario, emit)
     finally:
         log.close()
-        wall_s = time.perf_counter() - started
+        finished = time.perf_counter()
+        wall_s = finished - started
+        measure_wall_s = finished - measure_start if measure_start is not None else None
         errors = sum(1 for row in rows if row.get("error"))
+        measured = [row for row in rows if not row.get("warmup")]
         (out / "bench.json").write_text(json.dumps({
             "scenario": scenario["name"],
             "started_utc": started_utc,
             "wall_s": round(wall_s, 3),
+            "measure_wall_s": None if measure_wall_s is None else round(measure_wall_s, 3),
+            "warmup_s": None if measure_wall_s is None else round(wall_s - measure_wall_s, 3),
             "requests": len(rows),
+            "measured_requests": len(measured),
+            "warmup_requests": len(rows) - len(measured),
             "errors": errors,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"[v02-bench] {scenario['name']} done rows={len(rows)} errors={errors} "
-              f"wall={wall_s:.2f}s", flush=True)
+        window = (f"measure={measure_wall_s:.2f}s"
+                  if measure_wall_s is not None else "measure=n/a")
+        print(f"[v02-bench] {scenario['name']} done rows={len(rows)} "
+              f"measured={len(measured)} errors={errors} wall={wall_s:.2f}s {window}",
+              flush=True)
     return 1 if errors else 0
 
 

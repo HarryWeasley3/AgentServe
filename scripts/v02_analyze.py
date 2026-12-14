@@ -176,7 +176,12 @@ def engine_batch_summary(index: dict) -> dict:
 
 
 def request_metrics(index: dict, rows: list[dict]) -> dict:
-    """把客户端记录与引擎侧 uid 配对，得到逐请求的分解指标。"""
+    """把客户端记录与引擎侧 uid 配对，得到逐请求的分解指标。
+
+    预热请求只参与 uid 配对（它们确实占用了引擎侧 uid），但不进入任何统计：
+    命中率、排队等待、调度到首 token、引擎 token 数都必须只反映正式请求，
+    否则预热会同时污染分子与分母。
+    """
     pairs = []
     used: set[int] = set()
     for row in rows:
@@ -191,11 +196,12 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
         used.add(uid)
         pairs.append({"row": row, "uid": uid})
 
+    measured = [pair for pair in pairs if not pair["row"].get("warmup")]
     queue, prefill_to_token, server_tpot, decode_steps = [], [], [], []
     matched_tokens, input_tokens, token_mismatch = [], [], []
     step_deltas: list[int] = []
     engine_tokens = 0
-    for pair in pairs:
+    for pair in measured:
         row, uid = pair["row"], pair["uid"]
         if uid is None:
             continue
@@ -223,8 +229,8 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
                                    "engine": len(token_times)})
     hit_ratio = (sum(matched_tokens) / sum(input_tokens)) if input_tokens and sum(input_tokens) else None
     return {
-        "requests": len(pairs),
-        "matched_to_engine": sum(1 for pair in pairs if pair["uid"] is not None),
+        "requests": len(measured),
+        "matched_to_engine": sum(1 for pair in measured if pair["uid"] is not None),
         "queue_ms": stats(queue),
         "prefill_to_first_token_ms": stats(prefill_to_token),
         "server_tpot_ms": stats(server_tpot),
@@ -236,10 +242,16 @@ def request_metrics(index: dict, rows: list[dict]) -> dict:
         "cache_hit_ratio": None if hit_ratio is None else round(hit_ratio, 4),
         "token_count_mismatch": token_mismatch[:20],
         "token_count_mismatch_count": len(token_mismatch),
+        "warmup_rows": len(pairs) - len(measured),
     }
 
 
 def client_summary(rows: list[dict], wall_s: float) -> dict:
+    """汇总客户端逐请求指标。
+
+    `wall_s` 必须是**正式测量窗口**（预热结束到最后一个请求完成），不能是包含
+    预热的整段场景耗时，否则吞吐分母被预热放大、正式吞吐被系统性低估。
+    """
     usable = [row for row in rows if "key" in row and not row.get("warmup")]
     errors = [row for row in rows if row.get("error")]
     ttft = [row.get("ttft_ms") for row in usable if row.get("ttft_ms") is not None]
@@ -267,6 +279,7 @@ def client_summary(rows: list[dict], wall_s: float) -> dict:
     return {
         "requests": len(rows),
         "usable": len(usable),
+        "warmup": len(rows) - len(usable),
         "errors": len(errors),
         "error_samples": [row.get("error") for row in errors[:5]],
         "ttft_ms": stats(ttft),
@@ -277,7 +290,7 @@ def client_summary(rows: list[dict], wall_s: float) -> dict:
         "streams": stream_stats,
         "input_tokens": in_tokens,
         "output_tokens": out_tokens,
-        "wall_s": wall_s,
+        "measure_wall_s": wall_s,
         "input_token_rate": None if not wall_s else round(in_tokens / wall_s, 1),
         "output_token_rate": None if not wall_s else round(out_tokens / wall_s, 1),
         "request_rate": None if not wall_s else round(len(usable) / wall_s, 3),
@@ -359,9 +372,17 @@ def analyze(out: Path) -> dict:
                 continue
             rows = load_jsonl(scenario_dir / "client.jsonl")
             bench = json.loads((scenario_dir / "bench.json").read_text(encoding="utf-8"))
-            wall = bench.get("wall_s") or 0.0
+            # measure_wall_s 是预热结束后的正式窗口；旧结果目录只有含预热的
+            # wall_s，此时吞吐按旧口径计算并在 summary 里显式标注，避免把两种
+            # 分母混在一张表里比较。
+            measure_wall = bench.get("measure_wall_s")
+            legacy_wall = measure_wall is None
+            wall = measure_wall if measure_wall is not None else (bench.get("wall_s") or 0.0)
+            client = client_summary(rows, wall)
+            client["throughput_basis"] = "legacy_wall_includes_warmup" if legacy_wall \
+                else "measure_window_excludes_warmup"
             scenarios[scenario_dir.name] = {
-                "client": client_summary(rows, wall),
+                "client": client,
                 "engine": request_metrics(index, rows),
                 "bench": bench,
             }
@@ -423,15 +444,20 @@ def render_markdown(summary: dict) -> str:
             engine = detail["engine"]
             lines.append(f"### {profile} / {scenario}")
             lines.append("")
+            basis = client.get("throughput_basis")
+            legacy = basis == "legacy_wall_includes_warmup"
+            window_label = "场景总耗时（含预热，旧口径）" if legacy else "正式测量窗口"
             lines.append(f"- 请求 {client.get('requests')}（可用 {client.get('usable')}，"
-                         f"失败 {client.get('errors')}），服务端窗口 {client.get('wall_s')} s")
+                         f"预热 {client.get('warmup')}，失败 {client.get('errors')}），"
+                         f"{window_label} {client.get('measure_wall_s')} s")
             ttft, tpot = client.get("ttft_ms") or {}, client.get("tpot_ms") or {}
             lines.append(f"- 客户端 TTFT p50/p95/p99：{ttft.get('p50')}/{ttft.get('p95')}/"
                          f"{ttft.get('p99')} ms；TPOT p50/p95/p99：{tpot.get('p50')}/"
                          f"{tpot.get('p95')}/{tpot.get('p99')} ms")
+            note = "（旧口径：分母含预热，需补跑）" if legacy else ""
             lines.append(f"- 吞吐：输入 {client.get('input_token_rate')} tok/s，"
                          f"输出 {client.get('output_token_rate')} tok/s，"
-                         f"{client.get('request_rate')} req/s")
+                         f"{client.get('request_rate')} req/s{note}")
             queue, prefill = engine.get("queue_ms") or {}, engine.get("prefill_to_first_token_ms") or {}
             lines.append(f"- 引擎侧：排队等待 p50/p95 {queue.get('p50')}/{queue.get('p95')} ms，"
                          f"调度到首 token p50/p95 {prefill.get('p50')}/{prefill.get('p95')} ms，"

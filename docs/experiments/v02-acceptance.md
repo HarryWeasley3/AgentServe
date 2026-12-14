@@ -21,9 +21,9 @@ V0.2 的验收描述是"可重复运行的 Benchmark，原始数据，初步 Pro
 | --- | --- | --- |
 | TTFT | 已满足 | 定义为发出请求到第一个内容 chunk，`scripts/v02_bench.py` 直接读原始 SSE 计时；报 p50/p95/p99 与样本量 |
 | TPOT | 已满足 | 定义为第一个内容 chunk 之后相邻 chunk 的平均间隔；短输出（16 token 的 S4 到达流）单独按场景统计，不与 64 token 场景混算 |
-| Throughput | 已满足 | 输入、输出 token/s 与 req/s 三个量都记录，见 6.2 节表格 |
+| Throughput | 部分满足 | 输入、输出 token/s 与 req/s 三个量都已记录，但**现有数值是旧口径**：整改前的 `bench.json` 未记录预热结束时刻，吞吐分母用的是含预热的整段场景时间，导致绝对值系统性偏低。工具已修（新增 `measure_wall_s`），需补跑基线场景才能给出正式窗口下的吞吐；`summary.json` 的 `throughput_basis` 字段标明每条数值的分母口径 |
 | P50/P95/P99 Latency | 已满足 | 客户端 TTFT/TPOT/E2E 与引擎侧 decode gap/forward 都给出分位数；表里同时给出样本量（正式请求数） |
-| KV Cache Hit Rate | 已满足 | 以 Token 为分母（`matched_tokens / input_tokens`），在 6.2 节表内标注；同时记录块级 `match` 事件长度分布 |
+| KV Cache Hit Rate | 已满足 | 以 Token 为分母（`matched_tokens / input_tokens`），在 6.2 节表内标注；同时记录块级 `match` 事件长度分布。整改后预热请求不再进入分母，S1 的值由 0.7214 修正为 0.7718 |
 | Eviction Latency | 部分满足 | 已记录淘汰次数（每档位 81 至 84 次，`pressure` 23 次）与单次淘汰耗时（`evict_ms` 的 p50/p95/max）；**累计成本**未单独汇总成一项指标，只在 `docs/experiments/v02-baseline.md` 6.6 节按"次数 × p50"做了量级估算 |
 | Scheduler Latency | 已满足 | `schedule_overhead_ms` 给出调度决策耗时分布，并拆出 `forward_ms`、`sync_ms`，6.7 节给出三次运行的中位数 |
 | GPU Memory Usage | 已满足 | `nvidia-smi -lms 250` 采样的整卡已用显存，报 count/mean/p50/p90/p95/p99/max/min；另有按 `2 × 28 层 × 8 KV 头 × 128 head_dim × 2 字节` 算出的理论值 114688 B/token，与探针 `boot` 事件的 `kv_bytes_per_token` 互相验证 |
@@ -34,7 +34,7 @@ V0.2 的验收描述是"可重复运行的 Benchmark，原始数据，初步 Pro
 | 要求 | 状态 | 证据 |
 | --- | --- | --- |
 | 固定模型、精度、引擎版本、硬件、负载、采样设置和随机种子 | 已满足 | 模型 revision `c1899de289a04d12100db370d81485cdf75e47ca`、权重 SHA256、dtype bfloat16、引擎 commit（首轮 `ea4a62b`，后续 `f5efbc3`/`b8fec76`，引擎代码零改动）、`--page-size 1`、`--num-pages`、`--max-running-requests 8`、`--max-prefill-length 2048`、`temperature=0`/`top_k=1`/`ignore_eos=True`、场景种子（101/202/203/204/205/304/303）全部写进 `run.json`/`prepare.json`/`profile.json` |
-| 区分冷/热缓存及 warm-up | 已满足 | 每个场景前两个固定请求预热并标 `warmup=true`，统计时剔除；S3-reuse 场景本身就是冷/热对照（第 1 次冷、第 2/3 次整段命中） |
+| 区分冷/热缓存及 warm-up | 已满足 | 每个场景前两个固定请求预热并标 `warmup=true`，统计时剔除；S3-reuse 场景本身就是冷/热对照（第 1 次冷、第 2/3 次整段命中）。整改前的分析脚本曾把预热纳入引擎侧统计与吞吐分母，已修复并加 3 项回归测试 |
 | 记录重复试验次数和波动，能做多次重复时至少三次 | 已满足 | `radix`/`naive` 各三次（`e8219d74`、`dd151df8`、`06c0cef8`），`reuse-radix`/`reuse-naive` 各两次且结果逐位相同；波动在 `docs/experiments/v02-baseline.md` 6.7 节按中位数与最大/最小倍数记录 |
 | 对 GPU 计时正确处理异步执行和同步边界 | 部分满足 | 探针把 `forward`（提交）与 `sync`（`copy_done.synchronize()`）分开记录，客户端计时边界是 SSE chunk 到达；但本轮没有做 CUDA event 级别的 kernel 时长测量，因此"GPU 侧真实计算时间"仍是从 `sync` 与 `forward` 之差间接推断，未用 Nsight 校准 |
 | Profiler 开销与正式 Benchmark 分开测量 | 已满足 | 探针是常驻插桩而非采样 Profiler，其开销体现在 `schedule`/`process` 事件里（p50 0.4 至 0.5 ms）；没有在正式 benchmark 期间跑 nsys/ncu，CPU 微基准（`docs/experiments/v02-cpu.md`）与 GPU 端到端是两套独立实验 |
@@ -65,10 +65,12 @@ V0.2 的验收描述是"可重复运行的 Benchmark，原始数据，初步 Pro
 
 第五条"README、架构图、实验复现说明、原始数据及报告齐全"：已满足。`README.md` 的 V0.2 段说明工具链、六个档位、九组场景与复现命令，`docs/design/v02-harness.md` 含 Mermaid 架构图与事件定义，`docs/experiments/v02-baseline.md` 含口径、结果、波动与正确性论证，`docs/experiments/v02-cpu.md` 与 `docs/experiments/v02-trace.md` 分别覆盖 CPU 微基准与 Trace 适配。
 
-## 6. 需要提请审核确认的三处判断
+## 6. 需要提请审核确认的四处判断
 
-第一，"跨档位输出文本哈希不一致"这件事的定性。本项目判为数值容差而非缓存语义错误，依据是三条独立证据（同档位跨运行也只有 0.89 至 0.91、分歧与是否复用前缀无关、内核分支机制）加一组受控实验。这一定性会直接影响后续所有正确性用例的设计，因此希望审核给出独立意见：是否认可"路径内确定性 + 语义等价 + 数值容差"这个判据足以覆盖第 5.5 节的要求。
+第一，"跨档位输出文本哈希不一致"这件事的定性。本项目判定为"缓存语义没有被破坏"，依据是三条独立证据（同档位跨运行也只有 0.89 至 0.91、分歧与是否复用前缀无关、`prepare_metadata` 确实按 batch 形状切换分支）加一组受控实验（同 prompt 三次重复时命中路径内部逐位可复现、冷启动与命中路径的输出差异是语义等价改写）。但要注意区分两个层次：**"不是缓存错误"这一判定有实验支撑，而"差异由 FlashInfer 两条 prefill 分支的 bf16 归约顺序造成"只是待验证的机制假设**——本轮没有采集 logits、没有做逐层数值对照。希望审核就两点给意见：一是"路径内确定性 + 语义等价 + 数值容差"这个判据是否足以覆盖第 5.5 节；二是机制假设是否有必要在 V0.3 前用 logits 对照证实。
 
 第二，第 5.3 节的 `SLO Goodput` 与 `Eviction Latency` 的累计成本两项没有完整交付。前者是因为本轮没有预先定义 SLO，后者是因为只给了单次耗时与次数、没有汇总累计时间。这两项不是遗漏，而是在文档里显式标为未执行；如果验收要求必须补齐，需要增加一轮专门的实验。
 
-第三，第 5.4 节的"GPU 计时正确处理异步执行和同步边界"只做到探针级拆分（`forward` 提交与 `sync` 等待分别计时），没有做 CUDA event 或 Nsight 级别的校准。因此"decode forward 6.5 ms 而带宽下界 1.2 ms"这个对比是量级判断，不是严格的 kernel 时长测量；6.4 节的表述已按"量级证据"书写，未把它当作精确归因。
+第三，第 5.4 节的"GPU 计时正确处理异步执行和同步边界"只做到探针级拆分（`forward` 提交与 `sync` 等待分别计时），没有做 CUDA event 或 Nsight 级别的校准。因此"decode forward 6.5 ms 而带宽下界 1.2 ms"这个对比是量级判断，不是严格的 kernel 时长测量；也正因为缺这一层，"剩余耗时属于 CPU 发射与 Python 开销"只能作为待验证假设，6.4 节与第 7 节的表述已按此调整。
+
+第四，第 5.3 节的吞吐指标目前是旧口径（分母含预热），与其它指标不同步。工具已修复并有回归测试，但历史数据无法准确恢复，需要在 GPU 授权后补跑基线场景。在此之前，本文档与其他材料中所有吞吐绝对值都带"旧口径"标注。

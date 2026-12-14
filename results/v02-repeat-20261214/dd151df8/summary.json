@@ -1,5 +1,5 @@
 {
-  "measured_at_utc": "2026-12-14T08:52:29Z",
+  "measured_at_utc": "2026-12-14T11:42:07Z",
   "commit": "f5efbc3cc1bd30b1b3b3a3bf77ff8779c067771c",
   "gpu_uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
   "gpu": {
@@ -445,6 +445,7 @@
         "client": {
           "requests": 7,
           "usable": 5,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -490,57 +491,58 @@
           "streams": {},
           "input_tokens": 7490,
           "output_tokens": 315,
-          "wall_s": 7.588,
+          "measure_wall_s": 7.588,
           "input_token_rate": 987.1,
           "output_token_rate": 41.5,
-          "request_rate": 0.659
+          "request_rate": 0.659,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 7,
-          "matched_to_engine": 7,
+          "requests": 5,
+          "matched_to_engine": 5,
           "queue_ms": {
-            "count": 7,
-            "mean": 15.387,
-            "p50": 8.644,
-            "p90": 31.901,
-            "p95": 47.933,
-            "p99": 60.759,
-            "max": 63.965,
+            "count": 5,
+            "mean": 7.019,
+            "p50": 7.895,
+            "p90": 9.821,
+            "p95": 10.174,
+            "p99": 10.455,
+            "max": 10.526,
             "min": 3.713
           },
           "prefill_to_first_token_ms": {
-            "count": 7,
-            "mean": 222.993,
-            "p50": 55.466,
-            "p90": 536.242,
-            "p95": 891.616,
-            "p99": 1175.914,
-            "max": 1246.989,
+            "count": 5,
+            "mean": 50.31,
+            "p50": 50.809,
+            "p90": 55.618,
+            "p95": 55.669,
+            "p99": 55.71,
+            "max": 55.72,
             "min": 41.292
           },
           "server_tpot_ms": {
-            "count": 7,
-            "mean": 16.686,
-            "p50": 14.835,
-            "p90": 25.78,
-            "p95": 26.95,
-            "p99": 27.887,
+            "count": 5,
+            "mean": 15.55,
+            "p50": 12.038,
+            "p90": 24.079,
+            "p95": 26.1,
+            "p99": 27.716,
             "max": 28.121,
             "min": 9.052
           },
           "decode_steps": {
-            "count": 7,
-            "mean": 47.0,
+            "count": 5,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 336,
+          "engine_tokens": 320,
           "token_step_delta": {
-            "count": 7,
+            "count": 5,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -550,19 +552,9 @@
             "min": 1
           },
           "matched_tokens": 0,
-          "input_tokens": 8018,
+          "input_tokens": 7490,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "7f9859154531ad53",
               "client": 63,
@@ -589,7 +581,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 7
+          "token_count_mismatch_count": 5,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S1-multiturn",
@@ -603,6 +596,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -648,57 +642,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 12.565,
+          "measure_wall_s": 12.565,
           "input_token_rate": 1319.6,
           "output_token_rate": 80.2,
-          "request_rate": 1.273
+          "request_rate": 1.273,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 11.772,
-            "p50": 8.756,
-            "p90": 11.835,
-            "p95": 20.795,
-            "p99": 55.331,
-            "max": 63.965,
+            "count": 16,
+            "mean": 8.705,
+            "p50": 8.595,
+            "p90": 11.146,
+            "p95": 11.739,
+            "p99": 12.89,
+            "max": 13.177,
             "min": 5.136
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 106.009,
-            "p50": 37.911,
-            "p90": 50.069,
-            "p95": 240.098,
-            "p99": 1045.611,
-            "max": 1246.989,
+            "count": 16,
+            "mean": 37.422,
+            "p50": 36.968,
+            "p90": 42.522,
+            "p95": 44.74,
+            "p99": 44.772,
+            "max": 44.78,
             "min": 32.894
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 8.753,
-            "p50": 7.254,
-            "p90": 10.836,
-            "p95": 16.243,
-            "p99": 22.624,
-            "max": 24.219,
+            "count": 16,
+            "mean": 7.406,
+            "p50": 7.148,
+            "p90": 8.121,
+            "p95": 8.496,
+            "p99": 8.997,
+            "max": 9.122,
             "min": 6.893
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -708,19 +703,9 @@
             "min": 1
           },
           "matched_tokens": 0,
-          "input_tokens": 17109,
+          "input_tokens": 16581,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "c9d1b5399f7a5e29",
               "client": 63,
@@ -802,7 +787,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c1",
@@ -816,6 +802,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -861,57 +848,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 8.608,
+          "measure_wall_s": 8.608,
           "input_token_rate": 1926.2,
           "output_token_rate": 117.1,
-          "request_rate": 1.859
+          "request_rate": 1.859,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 9.83,
-            "p50": 8.643,
-            "p90": 11.346,
-            "p95": 19.745,
-            "p99": 55.121,
-            "max": 63.965,
+            "count": 16,
+            "mean": 6.521,
+            "p50": 6.348,
+            "p90": 11.032,
+            "p95": 11.304,
+            "p99": 11.814,
+            "max": 11.942,
             "min": 1.388
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 102.53,
-            "p50": 38.746,
-            "p90": 51.606,
-            "p95": 240.098,
-            "p99": 1045.611,
-            "max": 1246.989,
+            "count": 16,
+            "mean": 33.508,
+            "p50": 36.989,
+            "p90": 45.439,
+            "p95": 46.226,
+            "p99": 46.825,
+            "max": 46.975,
             "min": 17.338
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 9.245,
-            "p50": 7.932,
-            "p90": 10.504,
-            "p95": 16.243,
-            "p99": 22.624,
-            "max": 24.219,
+            "count": 16,
+            "mean": 7.96,
+            "p50": 7.833,
+            "p90": 8.399,
+            "p95": 8.601,
+            "p99": 8.639,
+            "max": 8.648,
             "min": 7.578
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -921,19 +909,9 @@
             "min": 1
           },
           "matched_tokens": 0,
-          "input_tokens": 17109,
+          "input_tokens": 16581,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "ad6c1bcdd2c18c40",
               "client": 63,
@@ -1015,7 +993,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c2",
@@ -1029,6 +1008,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -1074,57 +1054,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 5.101,
+          "measure_wall_s": 5.101,
           "input_token_rate": 3250.5,
           "output_token_rate": 197.6,
-          "request_rate": 3.137
+          "request_rate": 3.137,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 10.629,
-            "p50": 4.612,
-            "p90": 20.54,
-            "p95": 40.806,
-            "p99": 59.333,
-            "max": 63.965,
+            "count": 16,
+            "mean": 7.419,
+            "p50": 4.093,
+            "p90": 13.457,
+            "p95": 19.384,
+            "p99": 33.252,
+            "max": 36.719,
             "min": 0.787
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 102.029,
-            "p50": 31.55,
-            "p90": 60.541,
-            "p95": 240.098,
-            "p99": 1045.611,
-            "max": 1246.989,
+            "count": 16,
+            "mean": 32.945,
+            "p50": 28.139,
+            "p90": 51.606,
+            "p95": 58.328,
+            "p99": 59.458,
+            "max": 59.74,
             "min": 17.922
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 8.766,
-            "p50": 7.489,
-            "p90": 10.178,
-            "p95": 16.243,
-            "p99": 22.624,
-            "max": 24.219,
+            "count": 16,
+            "mean": 7.421,
+            "p50": 7.484,
+            "p90": 7.961,
+            "p95": 8.034,
+            "p99": 8.152,
+            "max": 8.182,
             "min": 6.75
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -1134,19 +1115,9 @@
             "min": 1
           },
           "matched_tokens": 0,
-          "input_tokens": 17109,
+          "input_tokens": 16581,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "befc8fd268838cf6",
               "client": 63,
@@ -1228,7 +1199,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c4",
@@ -1242,6 +1214,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -1287,57 +1260,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 5.044,
+          "measure_wall_s": 5.044,
           "input_token_rate": 3287.3,
           "output_token_rate": 199.8,
-          "request_rate": 3.172
+          "request_rate": 3.172,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 12.861,
-            "p50": 7.402,
-            "p90": 25.358,
-            "p95": 58.668,
-            "p99": 62.906,
-            "max": 63.965,
+            "count": 16,
+            "mean": 9.93,
+            "p50": 6.603,
+            "p90": 10.925,
+            "p95": 23.045,
+            "p99": 50.796,
+            "max": 57.733,
             "min": 3.108
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 130.449,
-            "p50": 61.379,
-            "p90": 104.639,
-            "p95": 287.929,
-            "p99": 1055.177,
-            "max": 1246.989,
+            "count": 16,
+            "mean": 64.918,
+            "p50": 58.918,
+            "p90": 91.437,
+            "p95": 103.636,
+            "p99": 115.673,
+            "max": 118.683,
             "min": 40.665
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 17.953,
+            "count": 16,
+            "mean": 17.757,
             "p50": 17.775,
-            "p90": 19.872,
-            "p95": 20.765,
-            "p99": 23.528,
-            "max": 24.219,
-            "min": 14.835
+            "p90": 19.559,
+            "p95": 19.852,
+            "p99": 20.095,
+            "max": 20.155,
+            "min": 15.824
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -1347,19 +1321,9 @@
             "min": 1
           },
           "matched_tokens": 0,
-          "input_tokens": 17109,
+          "input_tokens": 16581,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "70913ae650578298",
               "client": 63,
@@ -1441,7 +1405,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c8",
@@ -1455,6 +1420,7 @@
         "client": {
           "requests": 26,
           "usable": 24,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -1547,58 +1513,59 @@
           },
           "input_tokens": 21052,
           "output_tokens": 2345,
-          "wall_s": 5.534,
+          "measure_wall_s": 5.534,
           "input_token_rate": 3804.1,
           "output_token_rate": 423.7,
-          "request_rate": 4.337
+          "request_rate": 4.337,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 26,
-          "matched_to_engine": 26,
+          "requests": 24,
+          "matched_to_engine": 24,
           "queue_ms": {
-            "count": 26,
-            "mean": 5.278,
-            "p50": 1.415,
-            "p90": 9.634,
-            "p95": 12.506,
-            "p99": 51.257,
-            "max": 63.965,
+            "count": 24,
+            "mean": 2.692,
+            "p50": 1.363,
+            "p90": 5.348,
+            "p95": 9.973,
+            "p99": 12.556,
+            "max": 13.133,
             "min": 0.926
           },
           "prefill_to_first_token_ms": {
-            "count": 26,
-            "mean": 71.282,
-            "p50": 19.615,
-            "p90": 45.055,
-            "p95": 58.217,
-            "p99": 950.844,
-            "max": 1246.989,
+            "count": 24,
+            "mean": 22.664,
+            "p50": 18.978,
+            "p90": 37.031,
+            "p95": 43.587,
+            "p99": 45.369,
+            "max": 45.636,
             "min": 14.899
           },
           "server_tpot_ms": {
-            "count": 26,
-            "mean": 9.26,
-            "p50": 7.928,
-            "p90": 15.119,
-            "p95": 15.814,
-            "p99": 22.152,
-            "max": 24.219,
+            "count": 24,
+            "mean": 8.404,
+            "p50": 7.868,
+            "p90": 8.406,
+            "p95": 14.355,
+            "p99": 15.825,
+            "max": 15.951,
             "min": 6.895
           },
           "decode_steps": {
-            "count": 26,
-            "mean": 90.692,
+            "count": 24,
+            "mean": 97.667,
             "p50": 15.0,
             "p90": 511.0,
             "p95": 511.0,
             "p99": 511.0,
             "max": 511,
-            "min": 7
+            "min": 15
           },
-          "engine_tokens": 2384,
+          "engine_tokens": 2368,
           "token_step_delta": {
-            "count": 26,
-            "mean": 0.962,
+            "count": 24,
+            "mean": 0.958,
             "p50": 1.0,
             "p90": 1.0,
             "p95": 1.0,
@@ -1607,19 +1574,9 @@
             "min": 0
           },
           "matched_tokens": 0,
-          "input_tokens": 21580,
+          "input_tokens": 21052,
           "cache_hit_ratio": 0.0,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "c34f2e9a493dd8c1",
               "client": 15,
@@ -1709,9 +1666,20 @@
               "key": "1bbcaef6ba137e23",
               "client": 511,
               "engine": 512
+            },
+            {
+              "key": "efca7fb40411ae28",
+              "client": 511,
+              "engine": 512
+            },
+            {
+              "key": "e77ff76c24f5eed3",
+              "client": 511,
+              "engine": 512
             }
           ],
-          "token_count_mismatch_count": 25
+          "token_count_mismatch_count": 23,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S4-arrivals",
@@ -1727,6 +1695,7 @@
         "client": {
           "requests": 7,
           "usable": 5,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -1772,57 +1741,58 @@
           "streams": {},
           "input_tokens": 7490,
           "output_tokens": 315,
-          "wall_s": 4.191,
+          "measure_wall_s": 4.191,
           "input_token_rate": 1787.2,
           "output_token_rate": 75.2,
-          "request_rate": 1.193
+          "request_rate": 1.193,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 7,
-          "matched_to_engine": 7,
+          "requests": 5,
+          "matched_to_engine": 5,
           "queue_ms": {
-            "count": 7,
-            "mean": 8.92,
+            "count": 5,
+            "mean": 3.29,
             "p50": 2.766,
-            "p90": 21.276,
-            "p95": 32.651,
-            "p99": 41.75,
-            "max": 44.025,
+            "p90": 4.937,
+            "p95": 5.523,
+            "p99": 5.993,
+            "max": 6.11,
             "min": 1.855
           },
           "prefill_to_first_token_ms": {
-            "count": 7,
-            "mean": 132.599,
+            "count": 5,
+            "mean": 30.4,
             "p50": 33.102,
-            "p90": 322.496,
-            "p95": 534.291,
-            "p99": 703.727,
-            "max": 746.086,
+            "p90": 37.478,
+            "p95": 38.79,
+            "p99": 39.84,
+            "max": 40.103,
             "min": 17.459
           },
           "server_tpot_ms": {
-            "count": 7,
-            "mean": 7.843,
-            "p50": 7.771,
-            "p90": 9.547,
-            "p95": 10.335,
-            "p99": 10.966,
+            "count": 5,
+            "mean": 8.184,
+            "p50": 7.931,
+            "p90": 10.073,
+            "p95": 10.598,
+            "p99": 11.019,
             "max": 11.124,
-            "min": 6.209
+            "min": 6.661
           },
           "decode_steps": {
-            "count": 7,
-            "mean": 47.0,
+            "count": 5,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 336,
+          "engine_tokens": 320,
           "token_step_delta": {
-            "count": 7,
+            "count": 5,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -1831,20 +1801,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 5784,
-          "input_tokens": 8018,
-          "cache_hit_ratio": 0.7214,
+          "matched_tokens": 5781,
+          "input_tokens": 7490,
+          "cache_hit_ratio": 0.7718,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "7f9859154531ad53",
               "client": 63,
@@ -1871,7 +1831,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 7
+          "token_count_mismatch_count": 5,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S1-multiturn",
@@ -1885,6 +1846,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -1930,57 +1892,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 9.233,
+          "measure_wall_s": 9.233,
           "input_token_rate": 1795.8,
           "output_token_rate": 109.2,
-          "request_rate": 1.733
+          "request_rate": 1.733,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 6.004,
+            "count": 16,
+            "mean": 3.881,
             "p50": 3.522,
-            "p90": 6.845,
-            "p95": 12.772,
-            "p99": 37.774,
-            "max": 44.025,
+            "p90": 6.529,
+            "p95": 6.816,
+            "p99": 7.168,
+            "max": 7.256,
             "min": 1.729
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 69.888,
-            "p50": 29.81,
-            "p90": 35.981,
-            "p95": 142.5,
-            "p99": 625.369,
-            "max": 746.086,
+            "count": 16,
+            "mean": 30.112,
+            "p50": 29.484,
+            "p90": 35.269,
+            "p95": 35.981,
+            "p99": 35.984,
+            "max": 35.985,
             "min": 23.49
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 6.863,
+            "count": 16,
+            "mean": 6.847,
             "p50": 6.843,
-            "p90": 7.058,
-            "p95": 7.178,
-            "p99": 7.652,
-            "max": 7.771,
-            "min": 6.209
+            "p90": 7.001,
+            "p95": 7.056,
+            "p99": 7.07,
+            "max": 7.074,
+            "min": 6.709
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -1989,20 +1952,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 87,
-          "input_tokens": 17109,
+          "matched_tokens": 84,
+          "input_tokens": 16581,
           "cache_hit_ratio": 0.0051,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "c9d1b5399f7a5e29",
               "client": 63,
@@ -2084,7 +2037,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c1",
@@ -2098,6 +2052,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -2143,57 +2098,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 6.382,
+          "measure_wall_s": 6.382,
           "input_token_rate": 2598.1,
           "output_token_rate": 157.9,
-          "request_rate": 2.507
+          "request_rate": 2.507,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 6.933,
+            "count": 16,
+            "mean": 4.926,
             "p50": 5.434,
-            "p90": 8.193,
-            "p95": 15.146,
-            "p99": 38.249,
-            "max": 44.025,
+            "p90": 7.255,
+            "p95": 8.061,
+            "p99": 9.652,
+            "max": 10.05,
             "min": 1.716
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 72.605,
+            "count": 16,
+            "mean": 33.169,
             "p50": 33.719,
-            "p90": 48.557,
-            "p95": 161.628,
-            "p99": 629.194,
-            "max": 746.086,
+            "p90": 44.295,
+            "p95": 47.847,
+            "p99": 56.36,
+            "max": 58.488,
             "min": 19.146
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 9.002,
-            "p50": 9.048,
-            "p90": 10.369,
-            "p95": 10.955,
-            "p99": 11.109,
+            "count": 16,
+            "mean": 9.253,
+            "p50": 9.337,
+            "p90": 10.527,
+            "p95": 10.978,
+            "p99": 11.113,
             "max": 11.147,
-            "min": 6.209
+            "min": 7.776
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -2202,20 +2158,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 90,
-          "input_tokens": 17109,
-          "cache_hit_ratio": 0.0053,
+          "matched_tokens": 87,
+          "input_tokens": 16581,
+          "cache_hit_ratio": 0.0052,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "ad6c1bcdd2c18c40",
               "client": 63,
@@ -2297,7 +2243,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c2",
@@ -2311,6 +2258,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -2356,57 +2304,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 3.899,
+          "measure_wall_s": 3.899,
           "input_token_rate": 4252.6,
           "output_token_rate": 258.5,
-          "request_rate": 4.104
+          "request_rate": 4.104,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 4.866,
-            "p50": 1.909,
-            "p90": 6.201,
-            "p95": 12.432,
-            "p99": 37.707,
-            "max": 44.025,
+            "count": 16,
+            "mean": 2.6,
+            "p50": 1.764,
+            "p90": 5.864,
+            "p95": 6.155,
+            "p99": 6.716,
+            "max": 6.857,
             "min": 0.88
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 65.059,
-            "p50": 23.642,
-            "p90": 40.705,
-            "p95": 147.316,
-            "p99": 626.332,
-            "max": 746.086,
+            "count": 16,
+            "mean": 24.679,
+            "p50": 22.834,
+            "p90": 37.106,
+            "p95": 40.638,
+            "p99": 41.448,
+            "max": 41.65,
             "min": 15.782
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 8.764,
-            "p50": 8.477,
-            "p90": 10.551,
-            "p95": 10.771,
-            "p99": 10.894,
+            "count": 16,
+            "mean": 8.986,
+            "p50": 8.506,
+            "p90": 10.606,
+            "p95": 10.789,
+            "p99": 10.898,
             "max": 10.925,
-            "min": 6.209
+            "min": 7.934
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -2415,20 +2364,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 90,
-          "input_tokens": 17109,
-          "cache_hit_ratio": 0.0053,
+          "matched_tokens": 87,
+          "input_tokens": 16581,
+          "cache_hit_ratio": 0.0052,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "befc8fd268838cf6",
               "client": 63,
@@ -2510,7 +2449,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c4",
@@ -2524,6 +2464,7 @@
         "client": {
           "requests": 18,
           "usable": 16,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -2569,57 +2510,58 @@
           "streams": {},
           "input_tokens": 16581,
           "output_tokens": 1008,
-          "wall_s": 2.295,
+          "measure_wall_s": 2.295,
           "input_token_rate": 7224.8,
           "output_token_rate": 439.2,
-          "request_rate": 6.972
+          "request_rate": 6.972,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 18,
-          "matched_to_engine": 18,
+          "requests": 16,
+          "matched_to_engine": 16,
           "queue_ms": {
-            "count": 18,
-            "mean": 4.709,
-            "p50": 1.929,
-            "p90": 7.563,
-            "p95": 14.307,
-            "p99": 38.081,
-            "max": 44.025,
+            "count": 16,
+            "mean": 2.423,
+            "p50": 1.524,
+            "p90": 5.318,
+            "p95": 7.456,
+            "p99": 8.741,
+            "max": 9.062,
             "min": 0.921
           },
           "prefill_to_first_token_ms": {
-            "count": 18,
-            "mean": 62.886,
-            "p50": 19.648,
-            "p90": 37.231,
-            "p95": 145.574,
-            "p99": 625.983,
-            "max": 746.086,
+            "count": 16,
+            "mean": 22.235,
+            "p50": 18.8,
+            "p90": 31.472,
+            "p95": 37.062,
+            "p99": 39.093,
+            "max": 39.601,
             "min": 16.773
           },
           "server_tpot_ms": {
-            "count": 18,
-            "mean": 9.318,
-            "p50": 9.555,
-            "p90": 10.107,
-            "p95": 10.237,
-            "p99": 10.371,
+            "count": 16,
+            "mean": 9.609,
+            "p50": 9.659,
+            "p90": 10.135,
+            "p95": 10.257,
+            "p99": 10.374,
             "max": 10.404,
-            "min": 6.209
+            "min": 8.677
           },
           "decode_steps": {
-            "count": 18,
-            "mean": 56.778,
+            "count": 16,
+            "mean": 63.0,
             "p50": 63.0,
             "p90": 63.0,
             "p95": 63.0,
             "p99": 63.0,
             "max": 63,
-            "min": 7
+            "min": 63
           },
-          "engine_tokens": 1040,
+          "engine_tokens": 1024,
           "token_step_delta": {
-            "count": 18,
+            "count": 16,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -2628,20 +2570,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 90,
-          "input_tokens": 17109,
-          "cache_hit_ratio": 0.0053,
+          "matched_tokens": 87,
+          "input_tokens": 16581,
+          "cache_hit_ratio": 0.0052,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "70913ae650578298",
               "client": 63,
@@ -2723,7 +2655,8 @@
               "engine": 64
             }
           ],
-          "token_count_mismatch_count": 18
+          "token_count_mismatch_count": 16,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S2-c8",
@@ -2737,6 +2670,7 @@
         "client": {
           "requests": 26,
           "usable": 24,
+          "warmup": 2,
           "errors": 0,
           "error_samples": [],
           "ttft_ms": {
@@ -2829,57 +2763,58 @@
           },
           "input_tokens": 21052,
           "output_tokens": 2344,
-          "wall_s": 5.436,
+          "measure_wall_s": 5.436,
           "input_token_rate": 3872.7,
           "output_token_rate": 431.2,
-          "request_rate": 4.415
+          "request_rate": 4.415,
+          "throughput_basis": "legacy_wall_includes_warmup"
         },
         "engine": {
-          "requests": 26,
-          "matched_to_engine": 26,
+          "requests": 24,
+          "matched_to_engine": 24,
           "queue_ms": {
-            "count": 26,
-            "mean": 3.32,
-            "p50": 1.251,
-            "p90": 4.724,
-            "p95": 5.352,
-            "p99": 34.366,
-            "max": 44.025,
+            "count": 24,
+            "mean": 1.681,
+            "p50": 1.233,
+            "p90": 3.841,
+            "p95": 5.092,
+            "p99": 5.355,
+            "max": 5.387,
             "min": 0.723
           },
           "prefill_to_first_token_ms": {
-            "count": 26,
-            "mean": 47.764,
-            "p50": 17.203,
-            "p90": 33.827,
-            "p95": 34.517,
-            "p99": 568.246,
-            "max": 746.086,
+            "count": 24,
+            "mean": 19.403,
+            "p50": 17.072,
+            "p90": 31.601,
+            "p95": 33.869,
+            "p99": 34.534,
+            "max": 34.727,
             "min": 14.74
           },
           "server_tpot_ms": {
-            "count": 26,
-            "mean": 7.317,
+            "count": 24,
+            "mean": 7.345,
             "p50": 7.484,
-            "p90": 7.907,
-            "p95": 8.049,
-            "p99": 8.294,
+            "p90": 7.918,
+            "p95": 8.065,
+            "p99": 8.3,
             "max": 8.363,
             "min": 5.664
           },
           "decode_steps": {
-            "count": 26,
-            "mean": 90.692,
+            "count": 24,
+            "mean": 97.667,
             "p50": 15.0,
             "p90": 511.0,
             "p95": 511.0,
             "p99": 511.0,
             "max": 511,
-            "min": 7
+            "min": 15
           },
-          "engine_tokens": 2384,
+          "engine_tokens": 2368,
           "token_step_delta": {
-            "count": 26,
+            "count": 24,
             "mean": 1.0,
             "p50": 1.0,
             "p90": 1.0,
@@ -2888,20 +2823,10 @@
             "max": 1,
             "min": 1
           },
-          "matched_tokens": 142,
-          "input_tokens": 21580,
+          "matched_tokens": 139,
+          "input_tokens": 21052,
           "cache_hit_ratio": 0.0066,
           "token_count_mismatch": [
-            {
-              "key": "ae8e4c5bd8ae246e",
-              "client": 7,
-              "engine": 8
-            },
-            {
-              "key": "9a926797ea407b0f",
-              "client": 7,
-              "engine": 8
-            },
             {
               "key": "c34f2e9a493dd8c1",
               "client": 15,
@@ -2991,9 +2916,20 @@
               "key": "efca7fb40411ae28",
               "client": 511,
               "engine": 512
+            },
+            {
+              "key": "e77ff76c24f5eed3",
+              "client": 511,
+              "engine": 512
+            },
+            {
+              "key": "ed2ad13d642dc70c",
+              "client": 511,
+              "engine": 512
             }
           ],
-          "token_count_mismatch_count": 26
+          "token_count_mismatch_count": 24,
+          "warmup_rows": 2
         },
         "bench": {
           "scenario": "S4-arrivals",
@@ -3031,16 +2967,16 @@
       "engine": {
         "prefill_to_first_token_ms": {
           "radix_p50": 33.102,
-          "naive_p50": 55.466,
-          "ratio": 0.5968
+          "naive_p50": 50.809,
+          "ratio": 0.6515
         },
         "server_tpot_ms": {
-          "radix_p50": 7.771,
-          "naive_p50": 14.835,
-          "ratio": 0.5238
+          "radix_p50": 7.931,
+          "naive_p50": 12.038,
+          "ratio": 0.6588
         },
         "cache_hit_ratio": {
-          "radix": 0.7214,
+          "radix": 0.7718,
           "naive": 0.0
         }
       }
@@ -3069,14 +3005,14 @@
       },
       "engine": {
         "prefill_to_first_token_ms": {
-          "radix_p50": 29.81,
-          "naive_p50": 37.911,
-          "ratio": 0.7863
+          "radix_p50": 29.484,
+          "naive_p50": 36.968,
+          "ratio": 0.7976
         },
         "server_tpot_ms": {
           "radix_p50": 6.843,
-          "naive_p50": 7.254,
-          "ratio": 0.9433
+          "naive_p50": 7.148,
+          "ratio": 0.9573
         },
         "cache_hit_ratio": {
           "radix": 0.0051,
@@ -3109,16 +3045,16 @@
       "engine": {
         "prefill_to_first_token_ms": {
           "radix_p50": 33.719,
-          "naive_p50": 38.746,
-          "ratio": 0.8703
+          "naive_p50": 36.989,
+          "ratio": 0.9116
         },
         "server_tpot_ms": {
-          "radix_p50": 9.048,
-          "naive_p50": 7.932,
-          "ratio": 1.1407
+          "radix_p50": 9.337,
+          "naive_p50": 7.833,
+          "ratio": 1.192
         },
         "cache_hit_ratio": {
-          "radix": 0.0053,
+          "radix": 0.0052,
           "naive": 0.0
         }
       }
@@ -3147,17 +3083,17 @@
       },
       "engine": {
         "prefill_to_first_token_ms": {
-          "radix_p50": 23.642,
-          "naive_p50": 31.55,
-          "ratio": 0.7494
+          "radix_p50": 22.834,
+          "naive_p50": 28.139,
+          "ratio": 0.8115
         },
         "server_tpot_ms": {
-          "radix_p50": 8.477,
-          "naive_p50": 7.489,
-          "ratio": 1.1319
+          "radix_p50": 8.506,
+          "naive_p50": 7.484,
+          "ratio": 1.1366
         },
         "cache_hit_ratio": {
-          "radix": 0.0053,
+          "radix": 0.0052,
           "naive": 0.0
         }
       }
@@ -3186,17 +3122,17 @@
       },
       "engine": {
         "prefill_to_first_token_ms": {
-          "radix_p50": 19.648,
-          "naive_p50": 61.379,
-          "ratio": 0.3201
+          "radix_p50": 18.8,
+          "naive_p50": 58.918,
+          "ratio": 0.3191
         },
         "server_tpot_ms": {
-          "radix_p50": 9.555,
+          "radix_p50": 9.659,
           "naive_p50": 17.775,
-          "ratio": 0.5376
+          "ratio": 0.5434
         },
         "cache_hit_ratio": {
-          "radix": 0.0053,
+          "radix": 0.0052,
           "naive": 0.0
         }
       }
@@ -3225,14 +3161,14 @@
       },
       "engine": {
         "prefill_to_first_token_ms": {
-          "radix_p50": 17.203,
-          "naive_p50": 19.615,
-          "ratio": 0.877
+          "radix_p50": 17.072,
+          "naive_p50": 18.978,
+          "ratio": 0.8996
         },
         "server_tpot_ms": {
           "radix_p50": 7.484,
-          "naive_p50": 7.928,
-          "ratio": 0.944
+          "naive_p50": 7.868,
+          "ratio": 0.9512
         },
         "cache_hit_ratio": {
           "radix": 0.0066,

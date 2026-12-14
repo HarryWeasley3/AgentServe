@@ -8,17 +8,19 @@ V0.2 在 `PROJECT_SPEC.md` 第 4 节的定义是"建立性能基线、CPU/GPU �
 
 提交内容分四类。文档类改了 `docs/experiments/v02-baseline.md`（新增 6.7、6.8 节，更正 6.4、6.5 节，重写第 7 节）、`docs/design/v02-harness.md`（补六个档位、S3-reuse 场景、prefill 内核分支机制）、`docs/research/upstream-2026-12.md`（更新 #173 精确形态、新增第七条定性、补源码入口）、`docs/progress.md` 与 `README.md`（同步结论）。新增文档 `docs/experiments/v02-acceptance.md` 是验收自检。证据类新增 `results/v02-repeat-20261214/`（四次运行的轻量快照，每次 10 个文件），`.gitignore` 加了对应白名单。工具类在更早的提交里已有 `scripts/v02_correctness.py` 与 `reuse-radix`/`reuse-naive` 两个档位定义。
 
-## 2. 五条主要声称
+## 2. 五条主要声称（已按整改后的证据强度重述）
 
-第一条，**原版引擎在 0.6B 模型上的单流 TTFT 为 30 至 75 ms、TPOT 为 6.6 至 10.5 ms，瓶颈是每步 CPU 发射与 Python 调度开销而非 GPU 计算**。量级证据是 decode forward p50 约 6.5 ms，而按 1008 GB/s 带宽读一遍 1.19 GiB 权重的下界约 1.2 ms；机制证据是 decode batch 中位数为 1、GPU 利用率均值约 10%；对照证据是关闭 overlap 后 S2-c2 的 TPOT 从 8.71 ms 升到 21.86 ms、idle 占比从 0.591 升到 0.867。
+第一条，**原版引擎在 0.6B 模型上的单流 TTFT 为 30 至 75 ms、TPOT 为 6.6 至 10.5 ms（吞吐为旧口径，见第 4 节）；每步 decode 耗时显著高于 GPU 计算下界，但"剩余耗时属于 CPU 发射与 Python 开销"是待验证假设，不是结论**。量级证据是 decode forward p50 约 6.5 ms，而按 1008 GB/s 带宽读一遍 1.19 GiB 权重的下界约 1.2 ms；机制观察是 decode batch 中位数为 1、GPU 利用率均值约 10%；对照证据是关闭 overlap 后 S2-c2 的 TPOT 从 8.71 ms 升到 21.86 ms、idle 占比从 0.591 升到 0.867。这三条加起来只支持"GPU 计算不足以解释每步耗时"，要判定剩余部分归属，必须先做 `--cuda-graph-max-bs 8` 对照。
 
-第二条，**重复运行后只有每步指标与命中率可以跨运行比较，端到端绝对值不行**。`radix` 的窗口时长三次为 59.3、234.4、218.2 s，`naive` 为 63.7、386.9、292.6 s，同时 idle 占比从约 0.6 涨到约 0.87；而 decode gap p50 在 `radix` 上只有 7.29 至 7.80 ms 的波动、decode forward p50 只有 6.52 至 6.78 ms、淘汰次数 81 至 84、显存 p50 三次完全相同，命中率三次逐位相同。
+第二条，**重复运行后只有每步指标与命中率可以跨运行比较，端到端绝对值不行**。`radix` 的窗口时长三次为 59.3、234.4、218.2 s，`naive` 为 63.7、386.9、292.6 s，同时 idle 占比从约 0.6 涨到约 0.87；而 decode gap p50 在 `radix` 上只有 7.29 至 7.80 ms 的波动、decode forward p50 只有 6.52 至 6.78 ms、淘汰次数 81 至 84、显存 p50 三次完全相同，命中率三次逐位相同（整改后 S1 为 0.7718）。
 
-第三条，**跨档位输出文本哈希不一致不是缓存语义错误，而是 FlashInfer prefill 分支不同造成的 bf16 数值差**。三条独立证据加一组受控实验，详见第 3 节。
+第三条，**跨档位输出文本哈希不一致不构成缓存语义错误；至于差异的物理成因，目前只是待验证的机制假设**。有实验支撑的部分是：同档位跨运行也不完全确定（0.89 至 0.91）、分歧与是否真的复用前缀无关、`reuse-naive` 同一 prompt 三次输出完全相同而 `reuse-radix` 第 2、3 次彼此逐位相同、两次独立运行复现同一结果、差异文本是语义等价改写。没有实验支撑的部分是"差异由 FlashInfer 两条 prefill 分支的 bf16 归约顺序造成"——`attention/fi.py:203-208` 确实按 batch 形状切换分支，但本轮没有采集 logits、没有逐层数值对照。
 
-第四条，**前缀缓存并非无条件有利**。串行 S3-reuse 负载下 `reuse-radix` 比 `reuse-naive` 慢（`e8c9dfbc`：TTFT p50 67.0 对 58.6 ms、TPOT 8.91 对 7.12 ms、输出 83.0 对 108.3 token/s）。
+第四条，**前缀缓存并非无条件有利**。串行 S3-reuse 负载下 `reuse-radix` 比 `reuse-naive` 慢（`e8c9dfbc`：TTFT p50 67.0 对 58.6 ms、TPOT 8.91 对 7.12 ms、输出 83.0 对 108.3 token/s，吞吐为旧口径）。
 
 第五条，**chunked prefill 在本次负载下确实被触发**，成因是同批请求竞争 `max_extend_tokens` 预算，而不是单个 prompt 超长。这一点更正了本仓库更早文档里的错误表述。
+
+此外，本轮整改修复了两处预热统计缺陷，它影响的是全部命中率与吞吐数值，因此也构成本次审核需要复核的一项：`request_metrics()` 曾把 `warmup=1` 的记录一并做 uid 配对并计入统计，`client_summary()` 的吞吐分母曾用含预热耗时的整段场景时间。修复后新增 3 项回归测试，本地 51 项测试通过。
 
 ## 3. 逐条复核路径
 
@@ -40,11 +42,11 @@ GPU 实验需要获授权的单卡。完整命令与可选的档位参数见 `RE
 
 第三层，差异与是否真的复用前缀无关。基础场景里 `radix` 的 105 次 `match` 只有 1 次为 0，其余是 3、5、6、7 个 token（各 16、36、36、10 次）加 263、1095、1328 各 1 至 2 次，这正是 S2 命中率只有 0.5% 的来源；命中 3 个 token 的请求同样分歧。
 
-第四层，机制。`third_party/mini-sglang/python/minisgl/attention/fi.py:203-208` 按 batch 整体形状三选一：`if max_seqlen_q == 1` 走 decode，`elif all(l == 0 for l in cached_lens)` 走整段 prefill，否则走 extend prefill 并重新构造 `cu_seqlens_q_cpu`。只要批里有一个 `cached_len > 0`，整个 batch 就从整段路径切到 extend 路径，FlashInfer fa2 的 kernel 选择与 bf16 归约顺序随之改变。
+第四层，机制（**这一层是假设，不是证据**）。`third_party/mini-sglang/python/minisgl/attention/fi.py:203-208` 按 batch 整体形状三选一：`if max_seqlen_q == 1` 走 decode，`elif all(l == 0 for l in cached_lens)` 走整段 prefill，否则走 extend prefill 并重新构造 `cu_seqlens_q_cpu`。只要批里有一个 `cached_len > 0`，整个 batch 就从整段路径切到 extend 路径。这段代码证明"两条路径的 batch 形状不同"，但"形状不同导致 FlashInfer fa2 选择不同 kernel、进而使 bf16 归约顺序不同、最终翻转贪心取样"是一条四步推理链，本轮只验证了第一步。要证实需要采集两条路径的首步 logits 对比，或用确定性更高的累加路径复现。
 
 第五层，受控实验。`reuse-radix` 与 `reuse-naive` 只差 `cache_type`，页池都保持 16384 页，跑 8 个 1024 token 上下文各 3 次。探针显示 `reuse-radix` 的 26 次 `match` 中 16 次 `matched=1031`、9 次 `3`、1 次 `0`，同 key 第 1 次 prefill 是 `(extend=1029, cached=3, device=1032)`、第 2/3 次是 `(extend=1, cached=1031, device=1032)`；`reuse-naive` 全部 `matched=0`，三次都是 `(1032, 0, 1032)`。结果：`reuse-naive` 8 个重复 prompt 三次同文（`inconsistent_prompts=0`），`reuse-radix` 有 4 个 prompt 第 1 次与第 2/3 次不同、而第 2/3 次彼此逐位相同（8/8）；两次独立运行（`b5a442e0` 正序、`e8c9dfbc` 反序）给出逐位相同的结果。文本差异都是英文散文里的近义改写或一个逗号，没有语义崩坏。
 
-这五层证据合起来支持"数值容差而非缓存语义错误"的定性。审核者可以只读 `results/v02-repeat-20261214/{b5a442e0,e8c9dfbc}/correctness.json` 就能看到核心数据：`reuse-naive` 的 `repeat_consistency.inconsistent_prompts=0` 与 `reuse-radix` 的 `4`，以及 `compare_to_baseline.text_equal_ratio=0.5`。
+这五层证据里，前四层支持"不是缓存语义错误"，第五层（受控实验）是其中最有力的一条。审核者可以只读 `results/v02-repeat-20261214/{b5a442e0,e8c9dfbc}/correctness.json` 就能看到核心数据：`reuse-naive` 的 `repeat_consistency.inconsistent_prompts=0` 与 `reuse-radix` 的 `4`，以及 `compare_to_baseline.text_equal_ratio=0.5`。需要提醒的是：这组数据能推翻"缓存读到了错误内容"，但不能证成"差异来自 bf16 归约顺序"。
 
 ### 3.4 声称四与声称五的数据入口
 
@@ -54,15 +56,17 @@ GPU 实验需要获授权的单卡。完整命令与可选的档位参数见 `RE
 
 `results/v02-repeat-20261214/<后缀>/` 每次 10 个文件，`hashes.txt` 是对同一目录内其余 9 个文件重算的 SHA256 清单（可用 `sha256sum -c` 或 Python 复算，本轮已复算全部匹配）。`SHA256SUMS` 是远端工作流对**回传目录全部文件**生成的清单，共 9 项；与快照逐项对比会看到两处差异，都是预期的：`run.remote.log` 不在快照里（体积大，保留在本地 `results/returned/` 的完整目录），而 `SHA256SUMS` 自身列在清单里属于自引用。其余 7 项（`commit.txt`、`exit.txt`、`model-path.txt`、`prepare.json`、`run.json`、`summary.json`、`summary.md`）在快照中都能直接核对；`correctness.json`/`correctness.md`/`hashes.txt` 是本地分析产物，不在远端清单里，由 `hashes.txt` 自行覆盖。
 
-## 4. 本轮明确未验证的四项
+## 4. 本轮明确未验证的五项
 
 第一，`PROJECT_SPEC.md` 第 5.3 节的 `SLO Goodput` 未测。原因是本轮没有预先定义 SLO 延迟约束，事后挑一个阈值再算 goodput 不构成合规的指标。文档里显式标为未执行，没有补数字。
 
 第二，`Eviction Latency` 的累计成本未汇总成指标。已有的是淘汰次数（`radix` 每档位 81 至 84 次、`pressure` 23 次）与单次耗时分布（`evict_ms` 的 p50/p95/max），6.6 节按"次数 × p50"做过量级估算，但没有把累计时间作为独立指标列出。
 
-第三，`PROJECT_SPEC.md` 第 5.4 节的"GPU 计时正确处理异步执行和同步边界"只做到探针级拆分：`forward`（提交）与 `sync`（`copy_done.synchronize()`）分开记录，客户端计时边界是 SSE chunk 到达。没有做 CUDA event 级或 Nsight 级的 kernel 时长校准，因此"6.5 ms 对 1.2 ms 下界"是量级判断而非精确 kernel 归因。
+第三，输出吞吐仍是旧口径。整改修复了 `v02_bench.py` 与 `v02_analyze.py` 的预热统计缺陷（预热曾进入引擎侧命中率、引擎 token 数、排队等待；吞吐分母曾用含预热的整段场景时间），并新增 `measure_wall_s` 与 `throughput_basis` 以及 3 项回归测试。可准确恢复的指标已用新逻辑重算并覆盖快照，但吞吐无法从旧数据恢复（旧 `bench.json` 没有记录预热结束时刻），需补跑基线场景。
 
-第四，`PROJECT_SPEC.md` 第 5.5 节列的六项缓存正确性里，引用计数泄漏、并发 dedup 活页释放、块回收后脏读三项只做了间接观察（`cache` 事件的 `protected`/`evictable`/`free_pages` 字段），没有写断言式的越界测试；上游 `cache.py:70-74` 的 dedup 释放活页风险本轮没有并发窗口可触发。"刚好接近容量"的中间页池（4096 至 8192 页）也没有测。
+第四，`PROJECT_SPEC.md` 第 5.4 节的"GPU 计时正确处理异步执行和同步边界"只做到探针级拆分：`forward`（提交）与 `sync`（`copy_done.synchronize()`）分开记录，客户端计时边界是 SSE chunk 到达。没有做 CUDA event 级或 Nsight 级的 kernel 时长校准，因此"6.5 ms 对 1.2 ms 下界"是量级判断而非精确 kernel 归因，也无法据此把剩余耗时归到 CPU 发射。
+
+第五，`PROJECT_SPEC.md` 第 5.5 节列的六项缓存正确性里，引用计数泄漏、并发 dedup 活页释放、块回收后脏读三项只做了间接观察（`cache` 事件的 `protected`/`evictable`/`free_pages` 字段），没有写断言式的越界测试；上游 `cache.py:70-74` 的 dedup 释放活页风险本轮没有并发窗口可触发。"刚好接近容量"的中间页池（4096 至 8192 页）也没有测。
 
 ## 5. 已知的方法论薄弱点
 
@@ -74,13 +78,15 @@ GPU 实验需要获授权的单卡。完整命令与可选的档位参数见 `RE
 
 第四，S2 各场景只有 16 个请求、S4 只有 24 个，样本量不足以支撑"调度不公"或"长尾"层面的强结论；本轮没有复现 decode 饥饿，只能说明该到达密度与 prefill 规模不足以制造饥饿。
 
-## 6. 需要审核者裁决的三个问题
+## 6. 需要审核者裁决的四个问题
 
-第一，"跨档位输出文本哈希不一致"的定性是否成立。本项目判为数值容差，依据是第 3.3 节的五层证据，并援引 `PROJECT_SPEC.md` 第 5.5 节"不要求所有不同 GPU Kernel 的浮点输出逐位一致"。需要确认的是：这个判据（路径内确定性 + 语义等价人工核对 + 数值容差）是否足以覆盖第 5.5 节的要求，还是必须补一个"同一 prompt 在不同缓存状态下逐 token 等价"的强断言（本项目认为在现有机制下这个断言不成立，因此没有把它作为验收条件）。
+第一，"跨档位输出文本哈希不一致"的定性是否成立。本项目判为"缓存语义没有被破坏"，依据是第 3.3 节的受控实验与跨运行噪声基线，并援引 `PROJECT_SPEC.md` 第 5.5 节"不要求所有不同 GPU Kernel 的浮点输出逐位一致"。需要确认的是：这个判据（路径内确定性 + 语义等价人工核对 + 数值容差）是否足以覆盖第 5.5 节的要求，还是必须补一个"同一 prompt 在不同缓存状态下逐 token 等价"的强断言（本项目认为在现有机制下这个断言不成立，因此没有把它作为验收条件）。同时希望就"是否需要在 V0.3 前用 logits 对照证实机制假设"给意见。
 
-第二，未执行的两项指标（`SLO Goodput`、淘汰累计成本）是否必须在 V0.2 验收前补齐。本项目的判断是可以在文档中显式标注为未执行、留到 V0.3 与优化对照一起测，因为这两项在没有 SLO 定义、没有优化改动的情况下参考价值有限。
+第二，未执行的两项指标（`SLO Goodput`、淘汰累计成本）是否必须在 V0.2 验收前补齐。本项目的判断是可以在文档中显式标注为未执行、留到 V0.3 与优化对照一起测，因为这两项在没有 SLO 定义、没有优化改动的情况下参考价值有限。吞吐旧口径则建议按"工具已修 + 补跑基线场景"处理，不重做全部实验。
 
-第三，"每步 CPU 开销是主要瓶颈"这个结论的证据强度是否足够支撑进入 V0.3 的实现阶段。目前的证据是量级对比（6.5 ms 对 1.2 ms）、机制观察（batch 中位数 1、GPU 利用率 10%）与 overlap 消融（关闭后 TPOT 翻倍），但缺少 CUDA Graph 对照与 kernel 级别的拆分。本项目的计划是先做 `--cuda-graph-max-bs 8` 对照再决定实现，希望在这一点上得到"是否应该先做更细的 Profiling"的意见。
+第三，"每步 CPU 开销是主要瓶颈"目前只是假设，其证据强度是否足够支撑进入 V0.3 的实现阶段。现有证据是量级对比（6.5 ms 对 1.2 ms）、机制观察（batch 中位数 1、GPU 利用率 10%）与 overlap 消融（关闭后 TPOT 翻倍），但缺少 CUDA Graph 对照与 kernel 级别的拆分。本项目的计划是先做 `--cuda-graph-max-bs 8` 对照再决定实现，希望在这一点上得到"是否应该先做更细的 Profiling"的意见。
+
+第四，本轮整改修复了预热统计缺陷，影响的是命中率、引擎 token 数与排队等待（可恢复，已重算）以及吞吐（不可恢复，需补跑）。希望确认这种处理方式（可恢复的重算并覆盖快照、不可恢复的标注旧口径而非估算）是否符合项目对数据可追溯性的要求。
 
 ## 7. 材料清单
 

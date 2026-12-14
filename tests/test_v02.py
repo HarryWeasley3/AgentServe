@@ -431,7 +431,9 @@ class AnalyzeTests(unittest.TestCase):
 
     def _build_profile(self, out: Path, profile: str, matched: int, ttft: float,
                        post_idle: tuple[float, float] | None = None,
-                       extra_tokens: int = 0) -> None:
+                       extra_tokens: int = 0,
+                       with_warmup: bool = False,
+                       measure_wall_s: float | None = None) -> None:
         pdir = out / "profiles" / profile
         sdir = pdir / "scenarios" / "S1"
         sdir.mkdir(parents=True)
@@ -466,14 +468,38 @@ class AnalyzeTests(unittest.TestCase):
             "2026/12/14 05:00:00.000, 24564, 1500, 23064, 10\n"
             "2026/12/14 05:00:00.250, 24564, 1600, 22964, 30\n", encoding="utf-8")
         engine_tokens = 3 + extra_tokens
-        self._write_jsonl(sdir / "client.jsonl", [{
+        rows = [{
             "scenario": "S1", "index": 1, "turn": 1, "key": key, "input_len": len(ids),
             "max_tokens": 4, "ntokens": 3, "ttft_ms": ttft, "tpot_ms": 10.0,
             "e2e_ms": 50.0, "error": None, "text": "abc",
             "steps_delta": 3 - engine_tokens,
-        }])
-        (sdir / "bench.json").write_text(json.dumps(
-            {"scenario": "S1", "wall_s": 2.0, "requests": 1, "errors": 0}), encoding="utf-8")
+        }]
+        bench = {"scenario": "S1", "wall_s": 2.0, "requests": 1, "errors": 0}
+        if with_warmup:
+            # 预热请求混进 client.jsonl，但它有自己的 key 与引擎 uid；
+            # 命中率等逐请求指标必须只统计后面的正式请求。
+            warm_ids = [9, 9, 9]
+            warm_key = v02_probe.request_key(warm_ids)
+            rows.insert(0, {
+                "scenario": "S1", "index": -1, "warmup": 1, "key": warm_key,
+                "input_len": len(warm_ids), "max_tokens": 2, "ntokens": 1,
+                "ttft_ms": 900.0, "tpot_ms": 800.0, "e2e_ms": 1500.0, "error": None,
+            })
+            warm_events = [
+                {"e": "arrive", "t": 0.6, "uid": 1, "key": warm_key,
+                 "input_len": len(warm_ids), "max_tokens": 2},
+                {"e": "schedule", "t": 0.7, "phase": "prefill", "n": 1, "dt": 0.001,
+                 "reqs": [[1, 3, 0, 3]], "queued": 0, "decoding": 0},
+                {"e": "match", "t": 0.65, "uid": 1, "matched": 0, "dt": 0.0005},
+                {"e": "token", "t": 0.9, "uid": 1, "tok": 7, "finished": 1},
+            ]
+            self._write_jsonl(pdir / "scheduler.jsonl", warm_events + events)
+            bench.update(measure_wall_s=measure_wall_s if measure_wall_s is not None
+                         else 1.0, warmup_s=1.0, measured_requests=1, warmup_requests=1)
+        elif measure_wall_s is not None:
+            bench["measure_wall_s"] = measure_wall_s
+        self._write_jsonl(sdir / "client.jsonl", rows)
+        (sdir / "bench.json").write_text(json.dumps(bench), encoding="utf-8")
         (pdir / "profile.json").write_text(json.dumps(
             {"config": {"cache_type": profile}, "ready_s": 3.0}), encoding="utf-8")
 
@@ -518,6 +544,65 @@ class AnalyzeTests(unittest.TestCase):
             self.assertAlmostEqual(scenario["engine"]["token_step_delta"]["mean"], 2.0)
             self.assertEqual(scenario["engine"]["token_count_mismatch_count"], 1)
             self.assertEqual(scenario["client"]["steps_delta"]["mean"], -2.0)
+
+    def test_warmup_excluded_from_engine_metrics_and_hit_ratio(self):
+        """预热请求只参与 uid 配对，不进入命中率、引擎 token 数与排队统计。
+
+        回归背景：早期 `request_metrics()` 遍历全部 client 行（含 warmup），
+        导致预热请求的 input_len 进入命中率分母、引擎 token 数被抬高、排队与
+        调度到首 token 的分位数被首次编译的长尾污染。
+        """
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps({"commit": "abc"}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0, with_warmup=True)
+            summary = v02_analyze.analyze(out)
+            engine = summary["scenarios"]["radix"]["S1"]["engine"]
+            # 只有正式请求被统计：3 个引擎 token、2 个命中、input_len 4。
+            self.assertEqual(engine["requests"], 1)
+            self.assertEqual(engine["warmup_rows"], 1)
+            self.assertEqual(engine["engine_tokens"], 3)
+            self.assertEqual(engine["matched_tokens"], 2)
+            self.assertEqual(engine["input_tokens"], 4)
+            self.assertAlmostEqual(engine["cache_hit_ratio"], 0.5)
+            # 排队等待只来自正式请求：1.1 - 1.0 = 0.1s = 100ms，
+            # 若混入预热会变成 0.7 - 0.6 = 100ms 与 1.1 - 1.0 = 100ms 两点。
+            self.assertEqual(engine["queue_ms"]["count"], 1)
+            self.assertAlmostEqual(engine["queue_ms"]["p50"], 100.0, places=1)
+
+    def test_client_summary_uses_measure_window_and_excludes_warmup(self):
+        """吞吐分母用正式窗口，分子只含正式请求。
+
+        回归背景：早期 `client_summary()` 的分子已排除预热，但分母仍取含预热的
+        整段 `bench.wall_s`，于是正式吞吐被系统性低估；旧结果目录没有
+        `measure_wall_s`，必须回落到旧口径并在输出里标记出来。
+        """
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps({"commit": "abc"}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0, with_warmup=True,
+                                measure_wall_s=1.0)
+            summary = v02_analyze.analyze(out)
+            client = summary["scenarios"]["radix"]["S1"]["client"]
+            self.assertEqual(client["requests"], 2)      # 两行都记录在案
+            self.assertEqual(client["usable"], 1)        # 只有正式请求可用
+            self.assertEqual(client["warmup"], 1)
+            self.assertEqual(client["measure_wall_s"], 1.0)
+            # 3 个输出 token / 1.0s = 3.0 tok/s；若用含预热的 wall_s=2.0 则为 1.5。
+            self.assertAlmostEqual(client["output_token_rate"], 3.0, places=2)
+            self.assertEqual(client["throughput_basis"], "measure_window_excludes_warmup")
+            self.assertAlmostEqual(client["ttft_ms"]["p50"], 100.0, places=1)
+
+    def test_client_summary_marks_legacy_wall_when_measure_missing(self):
+        with scratch_dir() as tmp:
+            out = Path(tmp)
+            (out / "run.json").write_text(json.dumps({"commit": "abc"}), encoding="utf-8")
+            self._build_profile(out, "radix", matched=2, ttft=100.0)
+            summary = v02_analyze.analyze(out)
+            client = summary["scenarios"]["radix"]["S1"]["client"]
+            self.assertEqual(client["throughput_basis"], "legacy_wall_includes_warmup")
+            self.assertAlmostEqual(client["output_token_rate"], 1.5, places=2)
+            self.assertIn("旧口径", v02_analyze.render_markdown(summary))
 
     def test_analyze_reports_missing_events(self):
         with scratch_dir() as tmp:
