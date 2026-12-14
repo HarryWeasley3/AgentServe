@@ -278,11 +278,15 @@ class StubChatHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
             self.wfile.flush()
             return
-        self._chunk(b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n')
-        for token in range(StubChatHandler.tokens):
+        # 真实服务把 role 与第一个 token 合并在同一个 chunk 里；这里照此构造。
+        first = {"choices": [{"delta": {"role": "assistant", "content": "t0 "}}]}
+        self._chunk(("data: " + json.dumps(first) + "\n\n").encode())
+        for token in range(1, StubChatHandler.tokens):
             chunk = {"choices": [{"delta": {"content": f"t{token} "}}]}
             self._chunk(("data: " + json.dumps(chunk) + "\n\n").encode())
             time.sleep(0.01)
+        end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+        self._chunk(("data: " + json.dumps(end) + "\n\n").encode())
         self._chunk(b"data: [DONE]\n\n")
         self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()
@@ -340,7 +344,7 @@ class ClientParsingTests(unittest.TestCase):
         StubChatHandler.tokens = 2
         client = v02_bench.ChatClient("127.0.0.1", self.port, "m", FakeTokenizer(), 30)
         row = client.chat([{"role": "user", "content": "abc"}], max_tokens=4)
-        self.assertIn("token 数不符", row["error"])
+        self.assertIn("token 步数不符", row["error"])
 
     def test_pool_runs_requests_concurrently(self):
         StubChatHandler.tokens = 2

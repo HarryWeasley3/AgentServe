@@ -119,6 +119,14 @@ git rev-parse HEAD > "$out/commit.txt"
 status=0
 echo "Starting V0.2 run ($out)"
 .venv-v01/bin/python scripts/v02.py run --gpu "$3" --out "$out" --profiles "$4" >"$out/run.remote.log" 2>&1 || status=$?
+if [ "$status" -eq 0 ] && [ "${5:-}" = "trace" ]; then
+  echo "Starting V0.2 trace adaptation"
+  trace_status=0
+  .venv-v01/bin/python scripts/v02.py trace --out "$out/trace" \
+      --model "$(cat "$out/model-path.txt")" >>"$out/run.remote.log" 2>&1 || trace_status=$?
+  printf '%s\n' "$trace_status" > "$out/trace.exit"
+  echo "V02 trace exit $trace_status"
+fi
 printf '%s\n' "$status" > "$out/exit.txt"
 echo "V02 exit $status"
 (cd "$out" && for f in *; do [ -f "$f" ] && sha256sum "$f"; done > SHA256SUMS)
@@ -248,6 +256,15 @@ def verify_v02(dest, head, status, uuid):
     for name in ("summary.json", "summary.md"):
         if not (dest / name).is_file() or not (dest / name).stat().st_size:
             raise ValueError(f"Missing or empty {name}")
+    if (dest / "trace.exit").exists():
+        if int((dest / "trace.exit").read_text()) != 0:
+            raise ValueError("V0.2 trace adaptation failed")
+        trace = json.loads((dest / "trace" / "trace.json").read_text(encoding="utf-8"))
+        if (not trace.get("checks", {}).get("records")
+                or not (trace.get("source", {}).get("sha256") or "").strip()
+                or not trace.get("reconstruction", {}).get("shared_prefix")
+                or not (dest / "trace" / "plan.json").is_file()):
+            raise ValueError("V0.2 trace artifacts incomplete")
     profiles = sorted(p for p in (dest / "profiles").glob("*") if p.is_dir())
     if not profiles:
         raise ValueError("No V0.2 profiles")
@@ -272,7 +289,7 @@ def verify_v02(dest, head, status, uuid):
                 raise ValueError(f"{pdir.name}/{sdir.name} incomplete or had errors")
 
 
-def run_v02(head, uuid, profiles, *, offline=False):
+def run_v02(head, uuid, profiles, *, offline=False, trace=False):
     name = time.strftime("v02-server-%Y%m%dT%H%M%SZ-", time.gmtime()) + secrets.token_hex(4)
     print("Remote V0.2 job", name, flush=True)
     script = REMOTE_V02
@@ -284,7 +301,7 @@ def run_v02(head, uuid, profiles, *, offline=False):
             + script
         )
     proc = subprocess.run(["ssh", *OPTS, "-o", "ServerAliveInterval=30", ALIAS,
-                           f"bash -s -- {head} {name} {uuid} {profiles}"],
+                           f"bash -s -- {head} {name} {uuid} {profiles} {'trace' if trace else ''}"],
                           input=script.encode("ascii"))
     if proc.returncode == 255:
         raise SystemExit(f"SSH interrupted. Check remote results/{name} before retrying.")
@@ -313,12 +330,16 @@ def main():
                       help="Use the server's installed packages and verified model cache for V0.2")
     args.add_argument("--v02-profiles", default="radix,naive,radix-ns,pressure",
                       help="Comma-separated V0.2 profiles (default: all four)")
+    args.add_argument("--v02-trace", action="store_true",
+                      help="Also run the Mooncake trace adaptation after a successful V0.2 baseline")
     args.add_argument("--deploy-key", action="store_true", help="Use configured github-agentserve alias")
     opts = args.parse_args()
     if opts.v01_offline and not opts.v01_gpu:
         args.error("--v01-offline requires --v01-gpu")
     if opts.v02_offline and not opts.v02_gpu:
         args.error("--v02-offline requires --v02-gpu")
+    if opts.v02_trace and not opts.v02_gpu:
+        args.error("--v02-trace requires --v02-gpu")
     if opts.v01_gpu and not v01.UUID_RE.fullmatch(opts.v01_gpu):
         args.error("--v01-gpu requires one authorized GPU UUID")
     if opts.v02_gpu and not v01.UUID_RE.fullmatch(opts.v02_gpu):
@@ -352,7 +373,8 @@ def main():
     if proc.returncode == 0 and opts.v01_gpu:
         return run_v01(head, opts.v01_gpu, offline=opts.v01_offline)
     if proc.returncode == 0 and opts.v02_gpu:
-        return run_v02(head, opts.v02_gpu, opts.v02_profiles, offline=opts.v02_offline)
+        return run_v02(head, opts.v02_gpu, opts.v02_profiles, offline=opts.v02_offline,
+                       trace=opts.v02_trace)
     return proc.returncode
 
 

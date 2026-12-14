@@ -51,16 +51,19 @@ def _words(rng: random.Random, count: int) -> str:
 
 
 def context_text(tokenizer, target_tokens: int, seed: int) -> str:
-    """生成稳定、可复现、token 数接近 target 的自然词文本（用于构造 prompt）。"""
+    """生成稳定、可复现、token 数接近 target 的自然词文本（用于构造 prompt）。
+
+    旧实现每加一个词就重新编码整段文本，构造 1024 token 上下文要上千次编码；
+    改为翻倍式批量追加，编码次数降到个位数，同时保持同一 seed 的结果一致。
+    """
     rng = random.Random(seed)
     words: list[str] = []
-    while True:
-        words.append(rng.choice(WORDS))
+    tokens: list[int] = []
+    while len(tokens) < target_tokens:
+        batch = max(16, (target_tokens - len(tokens)) // 2)
+        words.extend(rng.choice(WORDS) for _ in range(batch))
         tokens = tokenizer.encode(" ".join(words))
-        if len(tokens) >= target_tokens:
-            break
-    tokens = tokenizer.encode(" ".join(words))[:target_tokens]
-    return tokenizer.decode(tokens)
+    return tokenizer.decode(tokens[:target_tokens])
 
 
 def prompt_ids(tokenizer, messages: list[dict]) -> list[int]:
@@ -102,6 +105,7 @@ class ChatClient:
         first_token = None
         last_token = None
         pieces: list[str] = []
+        steps = 0
         buffer = b""
         try:
             connection.request("POST", "/v1/chat/completions", body,
@@ -129,14 +133,16 @@ class ChatClient:
                         break
                     item = json.loads(payload_text)
                     choice = item["choices"][0]
-                    delta = choice.get("delta") or {}
-                    content = delta.get("content") or ""
-                    if first_chunk is None:
-                        first_chunk = now
+                    if choice.get("finish_reason") is not None:
+                        continue  # 只带 finish_reason 的收尾 chunk，不是新 token
+                    # 每个 token 占一个 chunk；特殊 token（如 EOS/think 结束符）的
+                    # content 可能为空，但仍然是引擎真实解码的一步，必须计数。
+                    steps += 1
+                    if first_token is None:
+                        first_token = now
+                    last_token = now
+                    content = (choice.get("delta") or {}).get("content") or ""
                     if content:
-                        if first_token is None:
-                            first_token = now
-                        last_token = now
                         pieces.append(content)
             done = time.perf_counter()
         finally:
@@ -146,14 +152,14 @@ class ChatClient:
             ttft_ms=None if first_token is None else (first_token - start) * 1000.0,
             first_chunk_ms=None if first_chunk is None else (first_chunk - start) * 1000.0,
             e2e_ms=(done - start) * 1000.0,
-            ntokens=len(pieces),
+            ntokens=steps,
             text_chars=len(text),
-            tpot_ms=None if first_token is None or len(pieces) < 2
-            else (last_token - first_token) * 1000.0 / (len(pieces) - 1),
+            tpot_ms=None if first_token is None or steps < 2
+            else (last_token - first_token) * 1000.0 / (steps - 1),
             text=text,
         )
-        if len(pieces) != max_tokens:
-            row["error"] = f"token 数不符：期望 {max_tokens}，实得 {len(pieces)}"
+        if steps != max_tokens:
+            row["error"] = f"token 步数不符：期望 {max_tokens}，实得 {steps}"
         return row
 
 

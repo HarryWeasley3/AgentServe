@@ -242,7 +242,7 @@ def run_profile(out: Path, name: str, profile: dict, model: str, uuid: str,
     return info
 
 
-def run(out: Path, uuid: str, profile_names: list[str]) -> int:
+def run(out: Path, uuid: str, profile_names: list[str], trace: bool = False) -> int:
     out.mkdir(parents=True, exist_ok=True)
     v01.verify_source(ROOT / "third_party" / "mini-sglang")
     commit = v01.verify_commit()
@@ -284,22 +284,26 @@ def run(out: Path, uuid: str, profile_names: list[str]) -> int:
     run_info["failures"] = failures
     run_info["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     v01.write_json(out / "run.json", run_info)
-    trace_dir = out / "trace"
-    trace_dir.mkdir(exist_ok=True)
-    try:
-        with (trace_dir / "trace.log").open("x") as log:
-            subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "v02_trace.py"),
-                 "--out", str(trace_dir), "--tokenizer", model,
-                 "--sample", "200", "--scale", "0.1", "--plan"],
-                cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                timeout=300, check=True)
-        run_info["trace"] = "done"
-    except BaseException as exc:  # Trace 适配不阻塞基线；失败原因保留在 trace/error.txt
-        (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
-                                             encoding="utf-8")
-        run_info["trace"] = "failed"
-        print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
+    if trace:
+        # Trace 适配只需要 tokenizer，与 GPU 档位无关；默认不放进基线运行，
+        # 避免让 GPU 实验被一次数分钟的 CPU/网络操作拖长。用 `trace` 阶段单独跑。
+        trace_dir = out / "trace"
+        trace_dir.mkdir(exist_ok=True)
+        try:
+            with (trace_dir / "trace.log").open("x") as log:
+                subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / "v02.py"), "trace",
+                     "--out", str(trace_dir), "--model", model],
+                    cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                    timeout=1800, check=True)
+            run_info["trace"] = "done"
+        except BaseException as exc:  # Trace 适配不阻塞基线；失败原因保留在 trace/error.txt
+            (trace_dir / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n",
+                                                 encoding="utf-8")
+            run_info["trace"] = "failed"
+            print(f"[v02] Trace 适配失败（不影响主流程）：{exc}", flush=True)
+    else:
+        run_info["trace"] = "skipped"
     v01.write_json(out / "run.json", run_info)
     try:
         summary = analyze(out)
@@ -316,6 +320,31 @@ def run(out: Path, uuid: str, profile_names: list[str]) -> int:
     return 0
 
 
+def find_model_dir() -> Path:
+    """在个人离线缓存里定位 Qwen3-0.6B 快照（Trace 阶段只需要 tokenizer）。"""
+    bases = []
+    if os.environ.get("HF_HOME"):
+        bases.append(Path(os.environ["HF_HOME"]))
+    bases += [Path.home() / ".cache" / "agentserve" / "hf-verified-c1899de2",
+              Path.home() / ".cache" / "agentserve" / "hf"]
+    for base in bases:
+        snapshots = base / "hub" / "models--Qwen--Qwen3-0.6B" / "snapshots"
+        if snapshots.is_dir():
+            for candidate in sorted(snapshots.iterdir()):
+                if (candidate / "config.json").exists():
+                    return candidate
+    raise SystemExit("找不到本地模型目录；请用 --model 指定，或按 V0.1 说明准备离线缓存")
+
+
+def trace_stage(out: Path, model: Path | None, sample: int, scale: float) -> int:
+    import v02_trace
+
+    out.mkdir(parents=True, exist_ok=True)
+    tokenizer = str(model) if model else str(find_model_dir())
+    return v02_trace.main(["--out", str(out), "--tokenizer", tokenizer,
+                           "--sample", str(sample), "--scale", str(scale), "--plan"])
+
+
 def default_out() -> Path:
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     return ROOT / "results" / f"v02-server-{stamp}-{secrets.token_hex(4)}"
@@ -323,11 +352,16 @@ def default_out() -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="AgentServe V0.2 基线实验")
-    parser.add_argument("stage", choices=("run", "analyze"))
+    parser.add_argument("stage", choices=("run", "analyze", "trace"))
     parser.add_argument("--gpu", help="已获授权的 GPU UUID，例如 GPU-...")
     parser.add_argument("--out", help="结果目录；默认 results/v02-server-<UTC 时间>-<后缀>")
     parser.add_argument("--profiles", default=",".join(PROFILES),
                         help="逗号分隔的档位，默认全部")
+    parser.add_argument("--trace", action="store_true",
+                        help="基线跑完后顺带执行 Trace 适配（默认只在 trace 阶段运行）")
+    parser.add_argument("--model", help="Trace 阶段使用的模型目录（默认从离线缓存查找）")
+    parser.add_argument("--sample", type=int, default=200, help="Trace 抽样请求数")
+    parser.add_argument("--scale", type=float, default=0.1, help="Trace 到达时间轴缩放系数")
     args = parser.parse_args()
     os.umask(0o077)
     os.chdir(ROOT)
@@ -340,27 +374,43 @@ def main() -> int:
         (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
         print("[v02] 重新分析完成", flush=True)
         return 0
-    if not args.gpu or not v01.UUID_RE.fullmatch(args.gpu):
-        raise SystemExit("--gpu 必须是 nvidia-smi 显示的 GPU UUID")
-    profile_names = [item.strip() for item in args.profiles.split(",") if item.strip()]
-    unknown = set(profile_names) - set(PROFILES)
-    if unknown:
-        raise SystemExit(f"未知档位：{sorted(unknown)}")
+    profile_names: list[str] = []
+    if args.stage == "run":
+        if not args.gpu or not v01.UUID_RE.fullmatch(args.gpu):
+            raise SystemExit("--gpu 必须是 nvidia-smi 显示的 GPU UUID")
+        profile_names = [item.strip() for item in args.profiles.split(",") if item.strip()]
+        unknown = set(profile_names) - set(PROFILES)
+        if unknown:
+            raise SystemExit(f"未知档位：{sorted(unknown)}")
     py = v01.venv_python()
     if not py.exists():
         raise SystemExit("缺少 .venv-v01；先按 V0.1 说明准备环境")
-    env = v01.base_env(args.gpu)
+    env = v01.base_env(args.gpu if args.stage == "run" else None)
     if Path(sys.prefix).resolve() != v01.VENV.resolve():
         if Path(sys.executable).absolute() == py.absolute():
             raise SystemExit("虚拟环境解释器未正确加载，请检查 pyvenv.cfg")
-        os.execve(str(py), [str(py), str(Path(__file__).resolve()), "run",
-                            "--gpu", args.gpu, "--out", str(out),
-                            "--profiles", ",".join(profile_names)], env)
+        argv = [str(py), str(Path(__file__).resolve()), args.stage, "--out", str(out)]
+        if args.stage == "run":
+            argv += ["--gpu", args.gpu, "--profiles", ",".join(profile_names)]
+            if args.trace:
+                argv.append("--trace")
+        else:
+            argv += ["--sample", str(args.sample), "--scale", str(args.scale)]
+            if args.model:
+                argv += ["--model", args.model]
+        os.execve(str(py), argv, env)
     v01.require_python312(sys.implementation.name, sys.version_info)
     for key in ("PYTHONPATH", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"):
         os.environ.pop(key, None)
     os.environ.update(env)
-    return run(out, args.gpu, profile_names)
+    if args.stage == "trace":
+        model = Path(args.model) if args.model else None
+        return trace_stage(out, model, args.sample, args.scale)
+    return run(out, args.gpu, profile_names, trace=args.trace)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 
 
 if __name__ == "__main__":
