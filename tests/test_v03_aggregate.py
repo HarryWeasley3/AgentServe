@@ -154,7 +154,8 @@ class WorkflowV03Tests(unittest.TestCase):
             out = Path(tmp) / "res"
             self._write(out, verify={"passed": True, "differential": {"passed": True}},
                         cpu={"meta": {"page_size": 1, "device": "cpu"},
-                             "results": [{"insert": {"count": 1}}]}, commit="abc123")
+                             "scale": [{"impls": {"orig": {"evict_ms": {"count": 5}}}}]},
+                        commit="abc123")
             workflow.verify_v03_cpu(out, "abc123", 0)
 
     def test_verify_v03_cpu_rejects_failed_correctness(self):
@@ -164,7 +165,8 @@ class WorkflowV03Tests(unittest.TestCase):
             out = Path(tmp) / "res"
             self._write(out, verify={"passed": False, "differential": {"passed": False}},
                         cpu={"meta": {"page_size": 1, "device": "cpu"},
-                             "results": [{"insert": {"count": 1}}]}, commit="abc123")
+                             "scale": [{"impls": {"orig": {"evict_ms": {"count": 5}}}}]},
+                        commit="abc123")
             with self.assertRaises(ValueError):
                 workflow.verify_v03_cpu(out, "abc123", 0)
 

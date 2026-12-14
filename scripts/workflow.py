@@ -390,8 +390,11 @@ def verify_v03_cpu(dest, head, status):
     cpu = json.loads((dest / "cpu.json").read_text(encoding="utf-8"))
     if (cpu.get("meta", {}).get("page_size") != 1
             or cpu.get("meta", {}).get("device") != "cpu"
-            or not cpu.get("results")):
+            or not cpu.get("scale")):
         raise ValueError("Unexpected V0.3 CPU microbenchmark payload")
+    for row in cpu["scale"]:
+        if not row.get("impls", {}).get("orig", {}).get("evict_ms", {}).get("count"):
+            raise ValueError("Incomplete V0.3 CPU microbenchmark row")
     if not (dest / "cpu.md").stat().st_size:
         raise ValueError("Empty V0.3 CPU microbenchmark markdown")
 
