@@ -1,0 +1,21 @@
+{
+  "contract": "experiment-service-v0.1",
+  "cases": [
+    {
+      "case_id": "fixture-case",
+      "kind": "escalation",
+      "path": "cases/fixture-case.json",
+      "bytes": 398,
+      "sha256": "f60cae96e53b5bfad103c1b7b11aeef98f83ea11573a2eeffda8519e18cc1367"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G1",
+      "title": "fixture gap",
+      "cases": [
+        "fixture-case"
+      ]
+    }
+  ]
+}

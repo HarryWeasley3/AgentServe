@@ -1,0 +1,59 @@
+{
+  "case_id": "escalation",
+  "title": "异常升级规则：正常生命周期走软件接口，只有缺陷、新需求和不可恢复异常走 Bot",
+  "kind": "escalation",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 escalation",
+  "contract_gaps": [],
+  "input": {
+    "events": [
+      {
+        "event_id": "e1",
+        "category": "experiment_finished"
+      },
+      {
+        "event_id": "e2",
+        "category": "experiment_failed"
+      },
+      {
+        "event_id": "e3",
+        "category": "cancel"
+      },
+      {
+        "event_id": "e4",
+        "category": "retry"
+      },
+      {
+        "event_id": "e5",
+        "category": "precheck_rejected"
+      },
+      {
+        "event_id": "e6",
+        "category": "defect"
+      },
+      {
+        "event_id": "e7",
+        "category": "new_requirement"
+      },
+      {
+        "event_id": "e8",
+        "category": "unrecoverable_anomaly"
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "routes": {
+      "e1": "software_api",
+      "e2": "software_api",
+      "e3": "software_api",
+      "e4": "software_api",
+      "e5": "software_api",
+      "e6": "bot",
+      "e7": "bot",
+      "e8": "bot"
+    }
+  },
+  "notes": "实验失败本身是正常生命周期，通过软件接口与事件交付，不升级给 Bot。"
+}

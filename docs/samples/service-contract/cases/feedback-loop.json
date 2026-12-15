@@ -1,0 +1,697 @@
+{
+  "case_id": "feedback-loop",
+  "title": "服务到 DSH 的反馈对象：比较数学、容差、门禁与可用性一致性",
+  "kind": "feedback",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 feedback-loop",
+  "contract_gaps": [],
+  "input": {
+    "direction": "service_to_dsh",
+    "feedback": [
+      {
+        "experiment_id": "E15",
+        "attempt": 1,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "ttft_ms": {
+            "metric": "ttft_ms",
+            "baseline": 100.0,
+            "candidate": 80.0,
+            "delta": -20.0,
+            "ratio": 0.8,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "improved",
+              "passed": true
+            }
+          }
+        },
+        "gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "research_usability": "usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 2,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "tpot_ms": {
+            "metric": "tpot_ms",
+            "baseline": 8.0,
+            "candidate": 10.0,
+            "delta": 2.0,
+            "ratio": 1.25,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "absolute",
+              "value": 0.2
+            },
+            "gate": {
+              "verdict": "regressed",
+              "passed": false
+            }
+          }
+        },
+        "gate": {
+          "verdict": "rejected",
+          "passed": false,
+          "failed_metrics": [
+            "tpot_ms"
+          ]
+        },
+        "research_usability": "not_usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 3,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "throughput_tps": {
+            "metric": "throughput_tps",
+            "baseline": 100.0,
+            "candidate": 99.0,
+            "delta": -1.0,
+            "ratio": 0.99,
+            "direction": "higher_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "inconclusive",
+              "passed": false
+            }
+          }
+        },
+        "gate": {
+          "verdict": "inconclusive",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "research_usability": "inconclusive",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 4,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "e2e_ms": {
+            "metric": "e2e_ms",
+            "baseline": 500.0,
+            "candidate": 450.0,
+            "delta": -50.0,
+            "ratio": 0.9,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.02
+            },
+            "gate": {
+              "verdict": "improved",
+              "passed": true
+            }
+          },
+          "cache_hit_ratio": {
+            "metric": "cache_hit_ratio",
+            "baseline": 0.5,
+            "candidate": 0.51,
+            "delta": 0.01,
+            "ratio": 1.02,
+            "direction": "higher_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "inconclusive",
+              "passed": false
+            }
+          }
+        },
+        "gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "research_usability": "usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 5,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "ttft_ms": {
+            "metric": "ttft_ms",
+            "baseline": 100.0,
+            "candidate": 80.0,
+            "delta": -20.0,
+            "ratio": 0.8,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "improved",
+              "passed": true
+            }
+          }
+        },
+        "gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "research_usability": "usable",
+        "returned_to": "research:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 6,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "ttft_ms": {
+            "metric": "ttft_ms",
+            "baseline": 100.0,
+            "candidate": 80.0,
+            "delta": -20.0,
+            "ratio": 0.8,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "improved",
+              "passed": true
+            }
+          }
+        },
+        "gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "research_usability": "maybe",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 7,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "ttft_ms": {
+            "metric": "ttft_ms",
+            "baseline": 100.0,
+            "candidate": 80.0,
+            "delta": -20.0,
+            "ratio": 0.8,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "relative",
+              "value": 0.05
+            },
+            "gate": {
+              "verdict": "improved",
+              "passed": true
+            }
+          }
+        },
+        "gate": {
+          "verdict": "rejected",
+          "passed": false,
+          "failed_metrics": [
+            "ttft_ms"
+          ]
+        },
+        "research_usability": "not_usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 8,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "latency_ms": {
+            "metric": "latency_ms",
+            "baseline": 0,
+            "candidate": 5,
+            "delta": 6,
+            "ratio": 0.5,
+            "direction": "lower_better",
+            "tolerance": {
+              "mode": "absolute",
+              "value": 0
+            },
+            "gate": {
+              "verdict": "regressed",
+              "passed": false
+            }
+          }
+        },
+        "gate": {
+          "verdict": "rejected",
+          "passed": false,
+          "failed_metrics": [
+            "latency_ms"
+          ]
+        },
+        "research_usability": "not_usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 9,
+        "manifest_ref": "results/dsh-autoresearch/E15-a1/manifest.json",
+        "run_ref": {
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "worktree_dirty": false,
+          "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "snapshot_sha256": "6a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        },
+        "comparisons": {
+          "score": {
+            "metric": "score",
+            "baseline": 1.0,
+            "candidate": 2.0,
+            "delta": 1.0,
+            "ratio": 2.0,
+            "direction": "sideways",
+            "tolerance": {
+              "mode": "percent",
+              "value": -0.1
+            },
+            "gate": {
+              "verdict": "inconclusive",
+              "passed": false
+            }
+          }
+        },
+        "gate": {
+          "verdict": "invalid",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "research_usability": "not_usable",
+        "returned_to": "dsh:session-abc"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 10,
+        "comparisons": {},
+        "gate": {
+          "verdict": "invalid",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "research_usability": "not_usable",
+        "returned_to": "dsh:run-10"
+      }
+    ]
+  },
+  "manifest": {
+    "comparison_sample_schema": {
+      "baseline": "number",
+      "candidate": "number",
+      "delta": "candidate - baseline, rounded to 6 decimals",
+      "ratio": "candidate / baseline rounded to 6 decimals, or null when baseline is 0",
+      "direction": [
+        "lower_better",
+        "higher_better"
+      ],
+      "tolerance": {
+        "mode": [
+          "absolute",
+          "relative"
+        ],
+        "value": "non-negative number"
+      },
+      "gate": {
+        "verdict": [
+          "improved",
+          "regressed",
+          "inconclusive"
+        ],
+        "passed": "bool"
+      }
+    },
+    "entry_required_fields": [
+      "experiment_id",
+      "attempt",
+      "manifest_ref",
+      "run_ref",
+      "comparisons",
+      "gate",
+      "research_usability",
+      "returned_to"
+    ],
+    "research_usability_values": [
+      "usable",
+      "not_usable",
+      "inconclusive"
+    ],
+    "returned_to_prefix": "dsh:"
+  },
+  "expected": {
+    "direction": "service_to_dsh",
+    "feedback_count": 10,
+    "valid_count": 4,
+    "invalid_count": 6,
+    "results": [
+      {
+        "experiment_id": "E15",
+        "attempt": 1,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "ttft_ms",
+            "computed_delta": -20.0,
+            "computed_ratio": 0.8,
+            "computed_verdict": "improved",
+            "errors": []
+          }
+        ],
+        "errors": [],
+        "outcome": "valid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 2,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "not_usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "rejected",
+          "passed": false,
+          "failed_metrics": [
+            "tpot_ms"
+          ]
+        },
+        "comparison_results": [
+          {
+            "metric": "tpot_ms",
+            "computed_delta": 2.0,
+            "computed_ratio": 1.25,
+            "computed_verdict": "regressed",
+            "errors": []
+          }
+        ],
+        "errors": [],
+        "outcome": "valid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 3,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "inconclusive",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "inconclusive",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "throughput_tps",
+            "computed_delta": -1.0,
+            "computed_ratio": 0.99,
+            "computed_verdict": "inconclusive",
+            "errors": []
+          }
+        ],
+        "errors": [],
+        "outcome": "valid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 4,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "cache_hit_ratio",
+            "computed_delta": 0.01,
+            "computed_ratio": 1.02,
+            "computed_verdict": "inconclusive",
+            "errors": []
+          },
+          {
+            "metric": "e2e_ms",
+            "computed_delta": -50.0,
+            "computed_ratio": 0.9,
+            "computed_verdict": "improved",
+            "errors": []
+          }
+        ],
+        "errors": [],
+        "outcome": "valid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 5,
+        "missing_fields": [],
+        "returned_to_ok": false,
+        "research_usability": "usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "ttft_ms",
+            "computed_delta": -20.0,
+            "computed_ratio": 0.8,
+            "computed_verdict": "improved",
+            "errors": []
+          }
+        ],
+        "errors": [
+          "returned_to_prefix"
+        ],
+        "outcome": "invalid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 6,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "maybe",
+        "research_usability_ok": false,
+        "computed_gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "ttft_ms",
+            "computed_delta": -20.0,
+            "computed_ratio": 0.8,
+            "computed_verdict": "improved",
+            "errors": []
+          }
+        ],
+        "errors": [
+          "research_usability_invalid"
+        ],
+        "outcome": "invalid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 7,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "not_usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "accepted",
+          "passed": true,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "ttft_ms",
+            "computed_delta": -20.0,
+            "computed_ratio": 0.8,
+            "computed_verdict": "improved",
+            "errors": []
+          }
+        ],
+        "errors": [
+          "gate_failed_metrics_mismatch",
+          "gate_passed_mismatch",
+          "gate_verdict_mismatch",
+          "usability_gate_mismatch"
+        ],
+        "outcome": "invalid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 8,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "not_usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "rejected",
+          "passed": false,
+          "failed_metrics": [
+            "latency_ms"
+          ]
+        },
+        "comparison_results": [
+          {
+            "metric": "latency_ms",
+            "computed_delta": 5.0,
+            "computed_ratio": null,
+            "computed_verdict": "regressed",
+            "errors": [
+              "delta_mismatch:latency_ms",
+              "ratio_mismatch:latency_ms"
+            ]
+          }
+        ],
+        "errors": [
+          "delta_mismatch:latency_ms",
+          "ratio_mismatch:latency_ms"
+        ],
+        "outcome": "invalid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 9,
+        "missing_fields": [],
+        "returned_to_ok": true,
+        "research_usability": "not_usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "invalid",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "comparison_results": [
+          {
+            "metric": "score",
+            "computed_delta": 1.0,
+            "computed_ratio": 2.0,
+            "computed_verdict": null,
+            "errors": [
+              "direction_invalid:score",
+              "tolerance_mode_invalid:score",
+              "tolerance_value_invalid:score"
+            ]
+          }
+        ],
+        "errors": [
+          "direction_invalid:score",
+          "gate_invalid",
+          "tolerance_mode_invalid:score",
+          "tolerance_value_invalid:score"
+        ],
+        "outcome": "invalid"
+      },
+      {
+        "experiment_id": "E15",
+        "attempt": 10,
+        "missing_fields": [
+          "manifest_ref",
+          "run_ref"
+        ],
+        "returned_to_ok": true,
+        "research_usability": "not_usable",
+        "research_usability_ok": true,
+        "computed_gate": {
+          "verdict": "invalid",
+          "passed": false,
+          "failed_metrics": []
+        },
+        "comparison_results": [],
+        "errors": [
+          "comparisons_invalid",
+          "gate_invalid",
+          "missing_field:manifest_ref",
+          "missing_field:run_ref"
+        ],
+        "outcome": "invalid"
+      }
+    ]
+  },
+  "notes": "research_usability 与 returned_to 是契约 v0.1 为反馈对象声明的字段，并按本文写明的规则校验，不声称它们是 AutoResearch 已定义或已实现的字段。门禁规则：任一项 regressed 则 rejected；否则至少一项 improved 则 accepted；否则 inconclusive；比较缺失或不可计算时为 invalid。"
+}

@@ -1,0 +1,209 @@
+{
+  "case_id": "worktree-isolation",
+  "title": "隔离候选工作区：worktree 创建失败不回退，candidate_changes 只允许相对路径",
+  "kind": "worktree",
+  "source": "AutoResearch docs/contracts.md 第 30 行; service/handlers.py 第 364-406、856-905 行",
+  "contract_gaps": [
+    "G9"
+  ],
+  "input": {
+    "requests": [
+      {
+        "request_id": "w1",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": true,
+          "candidate_changes": [
+            {
+              "path": "src/candidate.py",
+              "content": "print('x')\n"
+            }
+          ]
+        }
+      },
+      {
+        "request_id": "w2",
+        "environment": {
+          "worktree_creation_ok": false
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": true,
+          "candidate_changes": []
+        }
+      },
+      {
+        "request_id": "w3",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": false
+        }
+      },
+      {
+        "request_id": "w4",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": true,
+          "candidate_changes": [
+            {
+              "path": "../escape.py",
+              "content": "x"
+            }
+          ]
+        }
+      },
+      {
+        "request_id": "w5",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": true,
+          "candidate_changes": [
+            {
+              "path": "/abs.py",
+              "content": "x"
+            }
+          ]
+        }
+      },
+      {
+        "request_id": "w6",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "workdir": "/repo/agentserve",
+          "worktree": false,
+          "candidate_changes": [
+            {
+              "path": "candidate.py",
+              "content": "x"
+            }
+          ]
+        }
+      },
+      {
+        "request_id": "w7",
+        "environment": {
+          "worktree_creation_ok": true
+        },
+        "params": {
+          "project": "agentserve",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench"
+          ],
+          "worktree": false,
+          "candidate_changes": [
+            {
+              "path": "candidate.py",
+              "content": "x"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "request_id": "w1",
+        "outcome": "created",
+        "worktree_created": true,
+        "isolation": "worktree"
+      },
+      {
+        "request_id": "w2",
+        "outcome": "rejected",
+        "code": "conflict",
+        "reason": "worktree_create_failed",
+        "fallback": false
+      },
+      {
+        "request_id": "w3",
+        "outcome": "created",
+        "worktree_created": false,
+        "isolation": "none_explicit"
+      },
+      {
+        "request_id": "w4",
+        "outcome": "rejected",
+        "code": "bad_args",
+        "issues": [
+          "path_escape:../escape.py"
+        ]
+      },
+      {
+        "request_id": "w5",
+        "outcome": "rejected",
+        "code": "bad_args",
+        "issues": [
+          "path_escape:/abs.py"
+        ]
+      },
+      {
+        "request_id": "w6",
+        "outcome": "rejected",
+        "code": "bad_args",
+        "issues": [
+          "candidate_changes_requires_worktree"
+        ]
+      },
+      {
+        "request_id": "w7",
+        "outcome": "rejected",
+        "code": "bad_args",
+        "issues": [
+          "candidate_changes_requires_worktree"
+        ]
+      }
+    ]
+  },
+  "notes": "worktree 默认开启且创建失败直接 conflict，不回退项目原目录；worktree=false 是显式放弃隔离。w6 对应代码里 workdir 非空时触发的校验，w7 是 workdir 为空时现有实现会静默放过 candidate_changes 的缺口（G9），契约要求两者都拒绝。"
+}

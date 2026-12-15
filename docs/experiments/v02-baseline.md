@@ -53,14 +53,14 @@ uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-o
 
 ### 6.1 运行与数据完整性
 
-本次基线运行是 `v02-server-20261214T074723Z-e8219d74`（commit `ea4a62b6b05c7495fa933cf5559b0d7e678fa394`），2026-12-14T07:47:51Z 开始、07:59:57Z 结束，共 8 分 6 秒。实验机为 `ubuntu-ESC4000-E10`，驱动 550.144.03，Python 3.12.12，Torch 2.9.0+cu128，transformers 4.57.3；GPU 为单张 RTX 4090（`GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），启动前整卡 15 MiB 已用、24197 MiB 空闲、利用率 0%，`apps_before` 为空。四个档位各起一次服务，运行结束后每个档位的 `cleanup.released` 都为 true，档位之间没有残留进程。`run.json` 的 `status` 为 `done`、`failures` 为空，所有场景 `bench_ok` 为真且 `errors=0`，共 303 个正式请求（radix/naive/radix-ns 各 93 个，pressure 24 个）外加 24 个预热请求，没有失败请求，也没有为了凑结果丢弃样本。
+本次基线运行是 `v02-server-20261214T074723Z-e8219d74`（commit `ea4a62b6b05c7495fa933cf5559b0d7e678fa394`），2026-12-14T07:47:51Z 开始、07:59:57Z 结束，共 12 分 6 秒。实验机为 `ubuntu-ESC4000-E10`，驱动 550.144.03，Python 3.12.12，Torch 2.9.0+cu128，transformers 4.57.3；GPU 为单张 RTX 4090（`GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0`），启动前整卡 15 MiB 已用、24197 MiB 空闲、利用率 0%，`apps_before` 为空。四个档位各起一次服务，运行结束后每个档位的 `cleanup.released` 都为 true，档位之间没有残留进程。`run.json` 的 `status` 为 `done`、`failures` 为空，所有场景 `bench_ok` 为真且 `errors=0`，共 303 个正式请求（radix/naive/radix-ns 各 93 个，pressure 24 个）外加 38 个预热请求（每个场景 2 个，radix、naive、radix-ns 各 12 个，pressure 2 个，client 总行数 341），没有失败请求，也没有为了凑结果丢弃样本。
 原始数据在本地 `results/returned/v02-server-20261214T074723Z-e8219d74/`（约 11.7 MB 的 JSONL 与日志），仓库内保留轻量快照 `results/v02-baseline-20261214T074723Z-e8219d74/`；快照里的 `hashes.txt` 是回传后对所有文件重新计算的 SHA256 清单，`run.json` 与 `prepare.json` 记录了提交、GPU、依赖与模型校验信息。同一次运行中 Trace 阶段也单独执行成功（`trace.exit` 为 0），它只做长度/到达时间/块级共享结构的重建与校验，没有把重建出的请求真正打到服务上，这属于后续工作。
 
 在首次四档位基线之后又完成了四次独立运行，用于满足"重复至少三次"的要求并回答正确性问题。五次运行的元数据如下，本地原始目录都在 `results/returned/`，仓库内轻量快照在 `results/v02-repeat-20261214/<后缀>/`（含 `run.json`、`summary.json`、`summary.md`、`correctness.json`、`correctness.md`、`hashes.txt`、`SHA256SUMS`、`commit.txt`、`exit.txt`、`prepare.json`）：
 
-| 结果目录 | 提交 | 启动（UTC） | 时长 | GPU | 档位 | 正式请求 | 用途 |
+| 结果目录 | 提交 | 启动（UTC） | 时长 | GPU | 档位 | client 总行数（含预热） | 用途 |
 | --- | --- | --- | ---: | --- | --- | ---: | --- |
-| `...T074723Z-e8219d74` | `ea4a62b` | 07:47:51 | 8 分 6 秒 | GPU2 | radix / naive / radix-ns / pressure | 341 | 首次四档位基线（第 6.2 至 6.3 节的主数据；第 6.7 节把它作为三次重复的第一次样本） |
+| `...T074723Z-e8219d74` | `ea4a62b` | 07:47:51 | 12 分 6 秒 | GPU2 | radix / naive / radix-ns / pressure | 341 | 首次四档位基线（第 6.2 至 6.3 节的主数据；第 6.7 节把它作为三次重复的第一次样本） |
 | `...T083046Z-566e8aaa` | `f5efbc3` | 08:30:46 | — | GPU2 | radix / naive | 0 | 目标卡被其他用户进程占用 1474 MiB，`preflight` 连续 6 次检查未通过，自动中止，未产生请求 |
 | `...T083806Z-dd151df8` | `f5efbc3` | 08:39:22 | 13 分 5 秒 | GPU3 | radix / naive | 210 | 第一次重复基线（含输出文本哈希） |
 | `...T085246Z-06c0cef8` | `f5efbc3` | 08:53:37 | 11 分 59 秒 | GPU3 | radix / naive | 210 | 第二次重复基线（含输出文本哈希） |
@@ -69,7 +69,7 @@ uv run python scripts/workflow.py --v02-gpu <获授权的完整GPU-UUID> --v02-o
 
 三次基线运行（`e8219d74`、`dd151df8`、`06c0cef8`）的退出码均为 0，`run.json` 的 `status` 都是 `done`、`failures` 为空，`cleanup.released` 全部为真，没有失败请求。`ea4a62b` 与 `f5efbc3` 之间除文档外只有三处代码改动：`scripts/v02_bench.py` 增加了 `text_sha256` 字段、`scripts/v02_analyze.py` 改了一行措辞、`scripts/v02.py` 增加了 `reuse-radix`/`reuse-naive` 两个档位与 `REUSE_SCENARIOS`；引擎侧插桩、场景参数与计时路径完全一致，因此三次基线可以直接横向比较。两次复用档运行只用 `REUSE_SCENARIOS` 一个场景，其余配置与前三个档位相同。
 
-上表的"正式请求"按 `client.jsonl` 里 `warmup` 标记之外的记录数统计；每个场景另有 2 个预热请求（`warmup=1`、`index` 为负），它们计入 `bench.json` 的 `requests` 但不计入本表。整改前的分析脚本把预热也纳入了命中率与引擎侧逐请求统计，导致命中率被稀释、引擎 token 数虚高；修正后的口径见 6.5 节。
+上表的"client 总行数（含预热）"按 `client.jsonl` 全部记录数统计，每个场景含 2 个预热请求（`warmup=1`、`index` 为负），它们计入 `bench.json` 的 `requests`；其中 `e8219d74` 的 341 行由 303 个正式请求与 38 个预热请求组成，正式请求按 `warmup` 标记之外的记录数统计。整改前的分析脚本把预热也纳入了命中率与引擎侧逐请求统计，导致命中率被稀释、引擎 token 数虚高；修正后的口径见 6.5 节。
 
 ### 6.2 客户端指标
 

@@ -1,0 +1,398 @@
+{
+  "case_id": "summary-only",
+  "title": "旧版只保留 summary.json 的案例，应标为 summary_only 而不是通过",
+  "kind": "acceptance",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 summary-only",
+  "contract_gaps": [],
+  "input": {
+    "experiment_id": "E1",
+    "attempt": 1,
+    "run_ref": {
+      "commit": "e8219d74c0ffee00000000000000000000000000",
+      "worktree_dirty": false,
+      "diff_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "snapshot_sha256": "7b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef01"
+    },
+    "expected": [
+      [
+        "radix",
+        "S1-multiturn"
+      ],
+      [
+        "naive",
+        "S1-multiturn"
+      ]
+    ],
+    "out_dir": "results/dsh-autoresearch/E1-a1",
+    "legacy_summary_only": true,
+    "execution": {
+      "state": "succeeded",
+      "exit_code": 0
+    }
+  },
+  "manifest": {
+    "files": [
+      {
+        "profile": "shared",
+        "scenario": "shared",
+        "scope": "shared",
+        "file_type": "summary",
+        "relative_path": "results/dsh-autoresearch/E1-a1/summary.json",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "json",
+        "bytes": 3792,
+        "sha256": "61b171b170684de81aa33df6efc9c18af772d0faa25362742473cfa8670b8087",
+        "content": {
+          "measured_at_utc": "2026-12-14T07:48:15Z",
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "gpu_uuid": "GPU-00000000-0000-0000-0000-000000000000",
+          "gpu": "NVIDIA H100 80GB HBM3",
+          "host": "offline-sample",
+          "profiles": {
+            "radix": {
+              "config": {
+                "mode": "radix"
+              },
+              "server": {
+                "started_utc": "2026-12-14T07:47:38Z",
+                "command": [
+                  "python",
+                  "-m",
+                  "agentserve.bench",
+                  "--profile",
+                  "radix"
+                ],
+                "bench_ok": true,
+                "ready_s": 15.052,
+                "cleanup": {
+                  "before_used_mib": 15,
+                  "after_used_mib": 15,
+                  "apps_after": [],
+                  "new_pids": [],
+                  "process_group_stopped": true,
+                  "released": true
+                },
+                "finished_utc": "2026-12-14T07:48:20Z"
+              },
+              "gpu": {
+                "samples": 42,
+                "memory_total_mib": 81920.0,
+                "memory_used_mib": {
+                  "count": 42,
+                  "mean": 1180.0,
+                  "p50": 1140.0,
+                  "p90": 2100.0,
+                  "p95": 2800.0,
+                  "p99": 3600.0,
+                  "max": 3720.0,
+                  "min": 900.0
+                },
+                "utilization_pct": {
+                  "count": 42,
+                  "mean": 32.5,
+                  "p50": 30.0,
+                  "p90": 61.0,
+                  "p95": 74.0,
+                  "p99": 91.0,
+                  "max": 96.0,
+                  "min": 2.0
+                }
+              },
+              "boot": {
+                "ok": true
+              },
+              "engine": {
+                "cache_hit_ratio": 0.7718
+              }
+            },
+            "naive": {
+              "config": {
+                "mode": "naive"
+              },
+              "server": {
+                "started_utc": "2026-12-14T07:47:38Z",
+                "command": [
+                  "python",
+                  "-m",
+                  "agentserve.bench",
+                  "--profile",
+                  "naive"
+                ],
+                "bench_ok": true,
+                "ready_s": 23.574,
+                "cleanup": {
+                  "before_used_mib": 15,
+                  "after_used_mib": 15,
+                  "apps_after": [],
+                  "new_pids": [],
+                  "process_group_stopped": true,
+                  "released": true
+                },
+                "finished_utc": "2026-12-14T07:48:20Z"
+              },
+              "gpu": {
+                "samples": 42,
+                "memory_total_mib": 81920.0,
+                "memory_used_mib": {
+                  "count": 42,
+                  "mean": 1180.0,
+                  "p50": 1140.0,
+                  "p90": 2100.0,
+                  "p95": 2800.0,
+                  "p99": 3600.0,
+                  "max": 3760.0,
+                  "min": 900.0
+                },
+                "utilization_pct": {
+                  "count": 42,
+                  "mean": 32.5,
+                  "p50": 30.0,
+                  "p90": 61.0,
+                  "p95": 74.0,
+                  "p99": 91.0,
+                  "max": 96.0,
+                  "min": 2.0
+                }
+              },
+              "boot": {
+                "ok": true
+              },
+              "engine": {
+                "cache_hit_ratio": 0.0
+              }
+            }
+          },
+          "scenarios": {
+            "radix": {
+              "S1-multiturn": {
+                "client": {
+                  "requests": 7,
+                  "usable": 5,
+                  "warmup": 2,
+                  "errors": 0,
+                  "error_samples": [],
+                  "ttft_ms": {
+                    "count": 5,
+                    "mean": 54.914,
+                    "p50": 52.802,
+                    "p90": 84.483,
+                    "p95": 95.044,
+                    "p99": 110.884,
+                    "max": 79.203,
+                    "min": 42.242
+                  },
+                  "tpot_ms": {
+                    "count": 5,
+                    "mean": 7.027,
+                    "p50": 6.822,
+                    "p90": 10.915,
+                    "p95": 12.28,
+                    "p99": 14.326,
+                    "max": 9.551,
+                    "min": 5.458
+                  },
+                  "e2e_ms": {
+                    "count": 5,
+                    "mean": 485.334,
+                    "p50": 475.818,
+                    "p90": 761.309,
+                    "p95": 856.472,
+                    "p99": 999.218,
+                    "max": 570.982,
+                    "min": 380.654
+                  },
+                  "steps_delta": {
+                    "count": 5,
+                    "mean": -1.0,
+                    "p50": -1.0,
+                    "p90": 0.0,
+                    "p95": 0.0,
+                    "p99": 0.0,
+                    "max": 0,
+                    "min": -2
+                  },
+                  "streams": 5,
+                  "input_tokens": 7490,
+                  "output_tokens": 315,
+                  "measure_wall_s": 3.283,
+                  "input_token_rate": 2281.4,
+                  "output_token_rate": 95.9,
+                  "request_rate": 1.523,
+                  "throughput_basis": "legacy_wall_includes_warmup"
+                },
+                "engine": {
+                  "requests": 5,
+                  "matched_to_engine": 5,
+                  "engine_tokens": 320,
+                  "token_step_delta": {
+                    "count": 5,
+                    "mean": 1.0,
+                    "p50": 1.0,
+                    "p90": 1.0,
+                    "p95": 1.0,
+                    "p99": 1.0,
+                    "max": 1,
+                    "min": 1
+                  },
+                  "matched_tokens": 5781,
+                  "cache_hit_ratio": 0.7718,
+                  "token_count_mismatch_count": 5
+                },
+                "bench": {
+                  "scenario": "S1-multiturn",
+                  "started_utc": "2026-12-14T07:48:15Z",
+                  "wall_s": 3.283,
+                  "requests": 7,
+                  "errors": 0
+                }
+              }
+            },
+            "naive": {
+              "S1-multiturn": {
+                "client": {
+                  "requests": 7,
+                  "usable": 5,
+                  "warmup": 2,
+                  "errors": 0,
+                  "error_samples": [],
+                  "ttft_ms": {
+                    "count": 5,
+                    "mean": 78.53,
+                    "p50": 75.51,
+                    "p90": 120.816,
+                    "p95": 135.918,
+                    "p99": 158.571,
+                    "max": 113.265,
+                    "min": 60.408
+                  },
+                  "tpot_ms": {
+                    "count": 5,
+                    "mean": 10.28,
+                    "p50": 9.981,
+                    "p90": 15.97,
+                    "p95": 17.966,
+                    "p99": 20.96,
+                    "max": 13.973,
+                    "min": 7.985
+                  },
+                  "e2e_ms": {
+                    "count": 5,
+                    "mean": 716.439,
+                    "p50": 702.391,
+                    "p90": 1123.826,
+                    "p95": 1264.304,
+                    "p99": 1475.021,
+                    "max": 842.869,
+                    "min": 561.913
+                  },
+                  "steps_delta": {
+                    "count": 5,
+                    "mean": -1.0,
+                    "p50": -1.0,
+                    "p90": 0.0,
+                    "p95": 0.0,
+                    "p99": 0.0,
+                    "max": 0,
+                    "min": -2
+                  },
+                  "streams": 5,
+                  "input_tokens": 7490,
+                  "output_tokens": 315,
+                  "measure_wall_s": 4.512,
+                  "input_token_rate": 1660.4,
+                  "output_token_rate": 69.8,
+                  "request_rate": 1.108,
+                  "throughput_basis": "legacy_wall_includes_warmup"
+                },
+                "engine": {
+                  "requests": 5,
+                  "matched_to_engine": 5,
+                  "engine_tokens": 315,
+                  "token_step_delta": {
+                    "count": 5,
+                    "mean": 1.0,
+                    "p50": 1.0,
+                    "p90": 1.0,
+                    "p95": 1.0,
+                    "p99": 1.0,
+                    "max": 1,
+                    "min": 1
+                  },
+                  "matched_tokens": 5781,
+                  "cache_hit_ratio": 0.0,
+                  "token_count_mismatch_count": 5
+                },
+                "bench": {
+                  "scenario": "S1-multiturn",
+                  "started_utc": "2026-12-14T07:48:15Z",
+                  "wall_s": 4.512,
+                  "requests": 7,
+                  "errors": 0
+                }
+              }
+            }
+          },
+          "comparisons": {}
+        }
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "client_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/radix/client.jsonl",
+        "present": false,
+        "missing_reason": "client_log:radix:S1-multiturn"
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "scheduler_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/radix/scheduler.jsonl",
+        "present": false,
+        "missing_reason": "scheduler_log:radix:S1-multiturn"
+      },
+      {
+        "profile": "naive",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "client_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/naive/client.jsonl",
+        "present": false,
+        "missing_reason": "client_log:naive:S1-multiturn"
+      },
+      {
+        "profile": "naive",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "scheduler_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/naive/scheduler.jsonl",
+        "present": false,
+        "missing_reason": "scheduler_log:naive:S1-multiturn"
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "summary_only",
+    "accepted": false,
+    "reasons": [
+      "client_log:naive:S1-multiturn",
+      "client_log:radix:S1-multiturn",
+      "scheduler_log:naive:S1-multiturn",
+      "scheduler_log:radix:S1-multiturn",
+      "summary_only"
+    ],
+    "missing": [
+      "client_log:naive:S1-multiturn",
+      "client_log:radix:S1-multiturn",
+      "scheduler_log:naive:S1-multiturn",
+      "scheduler_log:radix:S1-multiturn"
+    ]
+  },
+  "notes": "旧版只汇总到 summary.json，缺原始 client/scheduler 日志，按 summary_only 归档。"
+}

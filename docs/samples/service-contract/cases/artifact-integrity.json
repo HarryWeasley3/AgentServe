@@ -1,0 +1,314 @@
+{
+  "case_id": "artifact-integrity",
+  "title": "清单校验：SHA-256 不符、空文件与绝对路径都必须判失败",
+  "kind": "acceptance",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 artifact-integrity",
+  "contract_gaps": [
+    "G8"
+  ],
+  "input": {
+    "experiment_id": "E8",
+    "attempt": 1,
+    "run_ref": {
+      "commit": "e8219d74c0ffee00000000000000000000000000",
+      "worktree_dirty": true,
+      "diff_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "snapshot_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+    },
+    "expected": [
+      [
+        "radix",
+        "S1-multiturn"
+      ]
+    ],
+    "out_dir": "results/dsh-autoresearch/E8-a1",
+    "legacy_summary_only": false,
+    "execution": {
+      "state": "succeeded",
+      "exit_code": 0
+    }
+  },
+  "manifest": {
+    "files": [
+      {
+        "profile": "shared",
+        "scenario": "S1-multiturn",
+        "scope": "shared",
+        "file_type": "summary",
+        "relative_path": "results/dsh-autoresearch/E8-a1/summary.json",
+        "owner": {
+          "experiment_id": "E8",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "json",
+        "bytes": 2020,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "content": {
+          "measured_at_utc": "2026-12-14T07:48:15Z",
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "gpu_uuid": "GPU-00000000-0000-0000-0000-000000000000",
+          "gpu": "NVIDIA H100 80GB HBM3",
+          "host": "offline-sample",
+          "profiles": {
+            "radix": {
+              "config": {
+                "mode": "radix"
+              },
+              "server": {
+                "started_utc": "2026-12-14T07:47:38Z",
+                "command": [
+                  "python",
+                  "-m",
+                  "agentserve.bench",
+                  "--profile",
+                  "radix"
+                ],
+                "bench_ok": true,
+                "ready_s": 15.052,
+                "cleanup": {
+                  "before_used_mib": 15,
+                  "after_used_mib": 15,
+                  "apps_after": [],
+                  "new_pids": [],
+                  "process_group_stopped": true,
+                  "released": true
+                },
+                "finished_utc": "2026-12-14T07:48:20Z"
+              },
+              "gpu": {
+                "samples": 42,
+                "memory_total_mib": 81920.0,
+                "memory_used_mib": {
+                  "count": 42,
+                  "mean": 1180.0,
+                  "p50": 1140.0,
+                  "p90": 2100.0,
+                  "p95": 2800.0,
+                  "p99": 3600.0,
+                  "max": 3720.0,
+                  "min": 900.0
+                },
+                "utilization_pct": {
+                  "count": 42,
+                  "mean": 32.5,
+                  "p50": 30.0,
+                  "p90": 61.0,
+                  "p95": 74.0,
+                  "p99": 91.0,
+                  "max": 96.0,
+                  "min": 2.0
+                }
+              },
+              "boot": {
+                "ok": true
+              },
+              "engine": {
+                "cache_hit_ratio": 0.7718
+              }
+            }
+          },
+          "scenarios": {
+            "radix": {
+              "S1-multiturn": {
+                "client": {
+                  "requests": 7,
+                  "usable": 5,
+                  "warmup": 2,
+                  "errors": 0,
+                  "error_samples": [],
+                  "ttft_ms": {
+                    "count": 5,
+                    "mean": 54.914,
+                    "p50": 52.802,
+                    "p90": 84.483,
+                    "p95": 95.044,
+                    "p99": 110.884,
+                    "max": 79.203,
+                    "min": 42.242
+                  },
+                  "tpot_ms": {
+                    "count": 5,
+                    "mean": 7.027,
+                    "p50": 6.822,
+                    "p90": 10.915,
+                    "p95": 12.28,
+                    "p99": 14.326,
+                    "max": 9.551,
+                    "min": 5.458
+                  },
+                  "e2e_ms": {
+                    "count": 5,
+                    "mean": 485.334,
+                    "p50": 475.818,
+                    "p90": 761.309,
+                    "p95": 856.472,
+                    "p99": 999.218,
+                    "max": 570.982,
+                    "min": 380.654
+                  },
+                  "steps_delta": {
+                    "count": 5,
+                    "mean": -1.0,
+                    "p50": -1.0,
+                    "p90": 0.0,
+                    "p95": 0.0,
+                    "p99": 0.0,
+                    "max": 0,
+                    "min": -2
+                  },
+                  "streams": 5,
+                  "input_tokens": 7490,
+                  "output_tokens": 315,
+                  "measure_wall_s": 3.283,
+                  "input_token_rate": 2281.4,
+                  "output_token_rate": 95.9,
+                  "request_rate": 1.523,
+                  "throughput_basis": "legacy_wall_includes_warmup"
+                },
+                "engine": {
+                  "requests": 5,
+                  "matched_to_engine": 5,
+                  "engine_tokens": 320,
+                  "token_step_delta": {
+                    "count": 5,
+                    "mean": 1.0,
+                    "p50": 1.0,
+                    "p90": 1.0,
+                    "p95": 1.0,
+                    "p99": 1.0,
+                    "max": 1,
+                    "min": 1
+                  },
+                  "matched_tokens": 5781,
+                  "cache_hit_ratio": 0.7718,
+                  "token_count_mismatch_count": 5
+                },
+                "bench": {
+                  "scenario": "S1-multiturn",
+                  "started_utc": "2026-12-14T07:48:15Z",
+                  "wall_s": 3.283,
+                  "requests": 7,
+                  "errors": 0
+                }
+              }
+            }
+          },
+          "comparisons": {}
+        }
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "client_log",
+        "relative_path": "results/dsh-autoresearch/E8-a1/radix/client.jsonl",
+        "owner": {
+          "experiment_id": "E8",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "content": []
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "scheduler_log",
+        "relative_path": "/var/tmp/E8-a1/radix/scheduler.jsonl",
+        "owner": {
+          "experiment_id": "E8",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 472,
+        "sha256": "ce9c199cb0c63037f32e1d24956066d1e7b86ba7a1723f0e2e2b611528b61047",
+        "content": [
+          {
+            "e": "boot",
+            "t": 0.0,
+            "profile": "radix"
+          },
+          {
+            "e": "arrive",
+            "t": 0.12,
+            "uid": 1,
+            "key": "5b1f09013104a8226244c89cd19274addea92718",
+            "input_len": 1000
+          },
+          {
+            "e": "match",
+            "t": 0.13,
+            "uid": 1,
+            "matched": 0,
+            "dt": 0.01
+          },
+          {
+            "e": "cache",
+            "t": 0.14,
+            "uid": 1,
+            "matched": 0,
+            "device_len": 0
+          },
+          {
+            "e": "schedule",
+            "t": 0.15,
+            "phase": "prefill",
+            "n": 1,
+            "dt": 0.004,
+            "reqs": [
+              1
+            ]
+          },
+          {
+            "e": "token",
+            "t": 0.2,
+            "uid": 1,
+            "tok": 1,
+            "finished": false
+          },
+          {
+            "e": "token",
+            "t": 0.45,
+            "uid": 1,
+            "tok": 60,
+            "finished": true
+          },
+          {
+            "e": "idle",
+            "t": 3.283,
+            "dt": 2.8,
+            "msgs": 0
+          }
+        ]
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile",
+        "file_type": "profile",
+        "relative_path": null,
+        "present": false,
+        "missing_reason": "profile:radix"
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fail",
+    "accepted": false,
+    "reasons": [
+      "digest_mismatch:results/dsh-autoresearch/E8-a1/summary.json",
+      "empty_file:results/dsh-autoresearch/E8-a1/radix/client.jsonl",
+      "non_relative_path:/var/tmp/E8-a1/radix/scheduler.jsonl",
+      "profile:radix"
+    ],
+    "missing": [
+      "profile:radix"
+    ]
+  },
+  "notes": "summary 的 SHA-256 与声明不符、client 日志 0 字节、scheduler 路径是绝对路径；三者都让对应产物不可用。"
+}

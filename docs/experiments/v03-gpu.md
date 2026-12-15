@@ -10,7 +10,7 @@ V0.3 的待验证假设是：在真实单卡服务里，`RadixPrefixCache` 每�
 2. 复用 V0.2 的固定底座、模型、页大小、输入负载、采样设置与测量工具，只改变被测变量 `cache_type`。原版 `radix` 是一个档位，候选 `radix-set`、`radix-heap` 与它在同一组场景、同一页池下对照；`pressure`（2048 页池、S3-reuse）用于观察更频繁的淘汰。
 3. 保留原版实现与回退方式。候选类型是 `scripts/v03_cache.py` 在运行期注册的子类，不改 `third_party/mini-sglang`；不传候选 `--cache-type` 时行为与原版完全一致。
 
-环境与固定参数：Qwen3-0.6B（修订 `c1899de289a04d12100db370d81485cdf75e47ca`，bf16）、Mini-SGLang `9a91cfafe754aa85daee49998176275667eb58f2`、单张 RTX 4090（授权 GPU3，`GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`，驱动 550.144.03，CUDA 12.4）、CPython 3.12.12、torch 2.9.0+cu128；`--page-size 1`、`--cuda-graph-max-bs 0`、`--max-running-requests 8`、`--max-prefill-length 2048`、`--max-seq-len-override 2560`，页池常规 16384、压力档 2048。
+环境与固定参数：Qwen3-0.6B（修订 `c1899de289a04d12100db370d81485cdf75e47ca`，bf16）、Mini-SGLang `9a91cfafe754aa85daee49998176275667eb58f2`、单张 RTX 4090（授权 GPU3，`GPU-e4bfc7c6-f546-475b-0999-58541c9b1004`，驱动 550.144.03，驱动报告 CUDA 12.4，`prepare.json` 记录 PyTorch CUDA runtime 12.8）、CPython 3.12.12、torch 2.9.0+cu128；`--page-size 1`、`--cuda-graph-max-bs 0`、`--max-running-requests 8`、`--max-prefill-length 2048`、`--max-seq-len-override 2560`，页池常规 16384、压力档 2048。
 
 ## 2. 档位与场景
 
@@ -32,8 +32,8 @@ V0.3 的 GPU 时段是共享服务器上的抢占式使用，期间多次受到�
 | 2026-12-14T14:20:11Z | `1c98426a` | 部分成功，整轮失败 | `radix` 完成且 cleanup `released=true`；`naive` 运行期间另一用户 `lj` 的 `run_baseline.py` 占用了 GPU3（pid 1429047/1431493），naive 的 cleanup `released=false`，随后 `radix-set`/`radix-heap`/`pressure*` 均因空闲检查失败。该轮不作为正式对照；仅记下 radix 在正式窗口下 79 次淘汰、累计约 19.4 ms 的旁证，不参与统计。 |
 | 2026-12-14T17:25:33Z | CPU 验收 `eb47696b` | 失败，未进入 GPU | 服务器上 `results/v03-cpu-*` 原始目录因 `.gitignore` 的过宽例外变成未跟踪文件，远端 clean 检查失败；已把例外收窄到已提交快照的精确路径（提交 `3d6ff59`），并把两份未跟踪结果目录移出仓库后重试。这是流程缺陷，不是 GPU 测量结果。 |
 | 2026-12-14T17:26:44Z | `9c560d55` | **成功，全部 7 档位** | 本轮主结果之一：radix、naive、radix-set、radix-heap、pressure、pressure-set、pressure-heap 全部退出码 0、cleanup `released=true`、`status=done`。 |
-| 2026-12-14T17:49:00Z | `8ce3349c` | 六档位成功、naive 失败 | `pressure-heap`、`pressure-set`、`pressure`、`radix-heap`、`radix-set`、`radix` 完成；`naive` 启动前 GPU3 被另一用户 `jq` 的 `finetune.py` 占用（8696 MiB），6 次空闲检查失败，`naive` 无数据，整轮 `status=failed`。六个已完成档位保留使用。 |
-| 之后 | — | 第三次完整重复未执行 | GPU3 持续被 `jq` 的任务占用，直到本文档定稿前仍未释放；按用户"继续等待 GPU3"的指示，没有改用其他 GPU，也没有与其他用户共享计时窗口。因此候选档位的有效重复是 2 次（其中 naive 只有 1 次），不是计划中的 3 次。 |
+| 2026-12-14T17:49:00Z | `8ce3349c` | 六档位成功、naive 失败 | `pressure-heap`、`pressure-set`、`pressure`、`radix-heap`、`radix-set`、`radix` 完成；`naive` 启动前 GPU3 连续 6 次空闲检查失败，`naive` 无数据，整轮 `status=failed`。六个已完成档位保留使用。 |
+| 之后 | — | 第三次完整重复未执行 | GPU3 未满足空闲条件；按用户"继续等待 GPU3"的指示，没有改用其他 GPU，也没有与其他用户共享计时窗口。因此候选档位的有效重复是 2 次（其中 naive 只有 1 次），不是计划中的 3 次。 |
 
 `--v02-offline` 只是不访问网络、复用已校验模型快照；`prepare` 仍复核模型配置和权重 SHA256。上述成功的两次运行都在同一个 GPU3、同一个提交（`3d6ff59`）、同一套参数下完成；失败轮次的日志与退出码留在回传目录，未并入统计。
 
@@ -78,7 +78,7 @@ V0.2 的吞吐分母包含预热，不能用于比较优化收益。V0.3 的第�
 要点：
 
 - 在两种窗口口径下，所有档位的淘汰累计耗时都远小于 1% 的推理时间；最不利的 `pressure-heap` 在 `9c560d55` 也只有活跃窗口的 0.17%。即便把这份淘汰时间完全归零，端到端窗口变化也顶多是千分之几，远小于同机负载造成的 2～4 倍窗口波动。
-- 候选与原版的淘汰均值在两次运行里**方向相反**：`9c560d55` 中 `radix-heap` 0.378 ms 高于 `radix` 0.185 ms，`pressure-heap` 1.836 ms 高于 `pressure` 0.250 ms；`8ce3349c` 中 `radix-heap` 0.331 ms 低于 `radix` 0.913 ms，`pressure-heap` 0.282 ms 低于 `pressure` 1.001 ms。`radix-set` 与 `pressure-set` 也出现类似方向反转。两次运行的服务档位顺序不同（第一轮从 radix 到 pressure 顺序，第二轮反过来），且共享节点 load average 在 18–25 上下波动，这些因素足以盖过毫秒级差异。因此这组数据不能支持"候选淘汰更快"或"更慢"的稳定结论；它只再次确认淘汰累计量在当前配置下不是端到端主项。
+- 候选与原版的淘汰均值在两次运行里**方向相反**：`9c560d55` 中 `radix-heap` 0.378 ms 高于 `radix` 0.185 ms，`pressure-heap` 1.836 ms 高于 `pressure` 0.250 ms；`8ce3349c` 中 `radix-heap` 0.331 ms 低于 `radix` 0.913 ms，`pressure-heap` 0.282 ms 低于 `pressure` 1.001 ms。`radix-set` 与 `pressure-set` 也出现类似方向反转。两次运行的服务档位顺序不同（第一轮从 radix 到 pressure 顺序，第二轮反过来），归档未记录同期 CPU 负载，无法分离顺序和资源竞争的影响。因此这组数据不能支持"候选淘汰更快"或"更慢"的稳定结论；它只再次确认淘汰累计量在当前配置下不是端到端主项。
 - 候选结构计数（原始事件字段）：`radix-heap` 的 `candidates` 最大 16、`heap_len` 最大 33～34，整个 5～6 个基础场景累计 `heap_stale_pops=100`、`heap_compactions=0`、`heap_refreshes=0`（这里的 refreshed 计数按窗口差分，刷新发生在匹配路径而非淘汰窗口，详见 `v03-cpu.md` 的计数器含义）。`pressure` 组在每次淘汰后候选数、堆长均归零。也就是说，在这批 16k 页池、小候选规模的真实负载里，惰性堆没有积累到触发压缩，它的维护成本主要是读路径上的版本入堆和逐次淘汰的元组弹出。对照 CPU 微基准里 64k/256k 规模下的收益，这里没有足够的树规模让它发挥。
 
 ### 5.2 端到端指标（代表场景）
@@ -96,13 +96,13 @@ V0.2 的吞吐分母包含预热，不能用于比较优化收益。V0.3 的第�
 | S3-reuse | `9c560d55` | — | — | — | pressure 58.3 / 7.96 / 100.7；pressure-set 64.6 / 9.20 / 89.7；pressure-heap 211.2 / 11.46 / 61.9 |
 | S3-reuse | `8ce3349c` | — | — | — | pressure 138.4 / 9.07 / 81.0；pressure-set 91.1 / 8.05 / 99.2；pressure-heap 56.5 / 7.01 / 117.8 |
 
-逐次看，候选在一轮大幅领先、下一轮又大幅落后（例如 S2-c8 的 radix-heap 相对 radix 的 TTFT：第一轮 89.3 vs 42.7，第二轮 62.9 vs 150.4），但这两轮的档位执行顺序相反、系统负载不同，淘汰累计只占活跃窗口 <0.2%，无法把差异归因于缓存实现。用两次运行的中位数比值当作"效果"会同时把系统负载的差异误归给缓存，因此本报告不这样做；只报告逐次值和范围。
+逐次看，候选在一轮大幅领先、下一轮又大幅落后（例如 S2-c8 的 radix-heap 相对 radix 的 TTFT：第一轮 89.3 vs 42.7，第二轮 62.9 vs 150.4），但这两轮的档位执行顺序相反、系统负载未受控，淘汰累计只占活跃窗口 <0.2%，无法把差异归因于缓存实现。用两次运行的中位数比值当作"效果"会同时把系统负载的差异误归给缓存，因此本报告不这样做；只报告逐次值和范围。
 
 ### 5.3 显存与 GPU 利用率
 
-- 整卡显存：radix、radix-set、radix-heap 的 p50 均为 3680 MiB，p90/p95 为 3680 或 3720 MiB；naive 为 3760 MiB；pressure 三档为 2060/2112/2112 MiB。这些差异与各自配置和显存分配粒度有关，与候选实现无关，没有观察到候选实现改变整卡显存。候选结构的额外内存是 CPU 侧 Python 对象（见 CPU 实验：512 叶子约 +95 KiB），不在 GPU 显存里。
-- GPU 利用率均值在 3.5%～5.9% 之间、p50 为 0%（大部分时间没有 kernel），与 V0.2 的观察一致：这个 0.6B 模型和当前负载不是 GPU 算力受限，不能用"GPU 忙"解释端到端差异，也不能从 GPU 利用率判断候选收益。
-- 这些数来自 `summary.profiles[*].gpu`（`nvidia-smi -lms 250` 的整卡采样）；压力档的显存较低是因为 2048 页池，而非优化结果。
+按各档位 `gpu.csv` 的全部整卡采样复算，覆盖服务启动、请求和退出。常规 radix 三档显存中位数均为 3680 MiB，第一轮 naive 为 3760 MiB。按 pressure、pressure-set、pressure-heap 的顺序，第一轮中位数为 2060、2060、2060 MiB，第二轮为 1430、2060、2060 MiB。全程采样受各阶段时长影响，不能直接当作稳态显存。
+
+13 个成功档位的 GPU 利用率均值范围为 2.36%–5.89%，中位数均为 0%。250 ms 间隔的整卡采样不足以判断短 kernel 的瓶颈或缓存策略收益。
 
 ## 6. 正确性：跨档位输出与缓存语义
 
@@ -142,7 +142,7 @@ V0.2 的吞吐分母包含预热，不能用于比较优化收益。V0.3 的第�
 **局限：**
 
 - 有效候选对照只有 2 次，naive 只有 1 次；计划中的 3 次重复因 GPU3 被其他用户占用而未完成。每次运行内部各档位是顺序执行的，没有跨机器/跨卡交叉；两次运行的档位顺序不同，负载也不同，无法把运行间差异完全分解为缓存实现与系统噪声。
-- 共享节点 load average 约 18–25（更早的尝试期间可达 30–50），同一档位的窗口、TTFT 和淘汰均值在两次间差 2～4 倍；`summary` 的引擎窗口包含场景间 idle，而淘汰只发生在请求处理期间，因此份额取决于分母定义；本报告同时给出 `engine.window_s` 与各场景 `measure_wall_s` 之和两种口径（表 5.1 用活跃窗口）。
+- 共享节点的 CPU 负载未随结果归档，同一档位的窗口、TTFT 和淘汰均值在两次间差 2～4 倍；`summary` 的引擎窗口包含场景间 idle，而淘汰只发生在请求处理期间，因此份额取决于分母定义；本报告同时给出 `engine.window_s` 与各场景 `measure_wall_s` 之和两种口径（表 5.1 用活跃窗口）。
 - 探针的 `evict` 事件记录的是 `_allocate` 中的淘汰阶段耗时，不包含页表写入、后续 forward 或网络；它不等同于端到端额外开销。候选的统计字段只在淘汰事件快照中记录，没有每个请求的树节点数/叶子数完整分布；`heap_compactions=0` 只说明本批负载没有触发压缩，不代表更大规模下不会触发。
 - 2,048 页池的压力档把重算占比推高，TTFT 差异主要由重算调度决定；该档位只能作为"高频淘汰场景"的参考，不能用来分离淘汰本身的端到端影响。未执行 4096/8192 页中间压力档、真实 Trace 混合负载或 logits 数值对照。
 
@@ -155,12 +155,12 @@ $env:UV_CACHE_DIR = "$env:TEMP\agentserve-uv-cache"
 uv run python scripts/workflow.py --v02-gpu GPU-e4bfc7c6-f546-475b-0999-58541c9b1004 --v02-offline --v02-profiles "radix,naive,radix-set,radix-heap,pressure,pressure-set,pressure-heap"
 ```
 
-注意：不要同时运行两个工作流或与其他 GPU 任务共享时段；`v01.preflight` 要求指定卡无计算进程、GPU 利用率 0 且空闲显存 ≥ 8 GiB。该轮实验后 GPU3 被 `jq` 的 fine-tune 占用，第三次重复未执行，但所有已成功档位的 `profile.json` 均记录 `cleanup.released=true`、`process_group_stopped=true`；失败档位也保留了退出码和日志。
+注意：不要同时运行两个工作流或与其他 GPU 任务共享时段；`v01.preflight` 要求指定卡无计算进程、GPU 利用率 0 且空闲显存 ≥ 8 GiB。该轮实验后 GPU3 未满足空闲条件，第三次重复未执行，但所有已成功档位的 `profile.json` 均记录 `cleanup.released=true`、`process_group_stopped=true`；失败档位也保留了退出码和日志。
 
 本次两个有效运行（commit `3d6ff599072acbfd53e126ffdc468e0c1791fdf0`）：
 
 - `results/returned/v02-server-20261214T172644Z-9c560d55/`（`9c560d55`）：主运行，7 档位成功；`summary.json`、`summary.md`、`run.json`、`run.remote.log`、各档 `scheduler.jsonl`/`gpu.csv`/场景 `client.jsonl` 原始数据在本地保留，`correctness.json`/`correctness.md` 已离线生成。
-- `results/returned/v02-server-20261214T174900Z-8ce3349c/`（`8ce3349c`）：第二轮，6 档位成功、naive 缺失（GPU3 被 `jq` 占用）；同样有 `summary`、`correctness` 与原始档位数据。
+- `results/returned/v02-server-20261214T174900Z-8ce3349c/`（`8ce3349c`）：第二轮，6 档位成功、naive 缺失（GPU3 空闲检查失败）；同样有 `summary`、`correctness` 与原始档位数据。
 - 轻量快照写入 `results/v03-gpu-20261214/run1/` 与 `run2/`（只保留 `run.json`、`prepare.json`、`summary.json`、`summary.md`、`correctness.json`、`correctness.md`、`commit.txt`、`exit.txt`、`model-path.txt`、`SHA256SUMS`、`hashes.txt` 和说明 README），`comparison.md` / `comparison.json` 是 `scripts/v03_aggregate.py` 对两轮回传目录的汇总，可直接复算场景级与档位级比值。
 - 失败运行 `results/returned/v02-server-20261214T142011Z-1c98426a/`、`results/returned/v02-server-20261214T141726Z-9bbf596c/` 与 CPU 验收失败目录 `results/returned/cpu-20261214T172533Z-eb47696b/` 也保留，作为阻塞和流程失败的原始证据；它们不进入本报告的任何统计。
 

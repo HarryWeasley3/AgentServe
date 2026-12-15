@@ -1,0 +1,194 @@
+{
+  "case_id": "event-delivery",
+  "title": "事件两阶段投递、按 event_id 去重、终态载荷校验与漏投查询",
+  "kind": "events",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 event-delivery",
+  "contract_gaps": [
+    "G4",
+    "G5",
+    "G7"
+  ],
+  "input": {
+    "publish": [
+      {
+        "event_id": "E1",
+        "kind": "experiment_finished",
+        "payload": {
+          "experiment_id": "E5",
+          "attempt": 1,
+          "manifest_ref": "manifest://E5-a1",
+          "execution_state": "succeeded",
+          "artifact_integrity": "complete",
+          "research_usability": "reported"
+        }
+      },
+      {
+        "event_id": "E2",
+        "kind": "experiment_started",
+        "payload": {
+          "experiment_id": "E5",
+          "attempt": 1
+        }
+      },
+      {
+        "event_id": "E3",
+        "kind": "experiment_failed",
+        "payload": {
+          "experiment_id": "E5",
+          "attempt": 1,
+          "manifest_ref": "manifest://E5-a1",
+          "execution_state": "failed",
+          "artifact_integrity": "complete",
+          "research_usability": "not_usable"
+        }
+      },
+      {
+        "event_id": "E4",
+        "kind": "experiment_queued",
+        "payload": {
+          "experiment_id": "E5",
+          "attempt": 1
+        }
+      },
+      {
+        "event_id": "E5",
+        "kind": "experiment_finished",
+        "payload": {
+          "experiment_id": "E6",
+          "attempt": 1,
+          "manifest_ref": "manifest://E6-a1",
+          "execution_state": "succeeded",
+          "artifact_integrity": "complete",
+          "research_usability": "reported"
+        }
+      },
+      {
+        "event_id": "E3",
+        "kind": "experiment_failed",
+        "payload": {
+          "experiment_id": "E5",
+          "attempt": 1,
+          "manifest_ref": "manifest://E5-a1",
+          "execution_state": "failed",
+          "artifact_integrity": "complete",
+          "research_usability": "not_usable"
+        }
+      },
+      {
+        "event_id": "E6",
+        "kind": "experiment_finished",
+        "payload": {
+          "experiment_id": "E7"
+        }
+      }
+    ],
+    "ops": [
+      {
+        "op": "pull",
+        "limit": 2,
+        "ack": false
+      },
+      {
+        "op": "pull",
+        "limit": 2,
+        "ack": false
+      },
+      {
+        "op": "ack",
+        "event_ids": [
+          "E1",
+          "E2"
+        ]
+      },
+      {
+        "op": "pull",
+        "limit": 2,
+        "ack": true
+      },
+      {
+        "op": "query",
+        "event_id": "E3"
+      },
+      {
+        "op": "query",
+        "event_id": "E5"
+      },
+      {
+        "op": "query",
+        "event_id": "E99"
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "stored_count": 5,
+    "deduped_ids": [
+      "E3"
+    ],
+    "rejected": [
+      {
+        "event_id": "E6",
+        "code": "bad_event",
+        "missing_fields": [
+          "attempt",
+          "manifest_ref"
+        ]
+      }
+    ],
+    "results": [
+      {
+        "op": "pull",
+        "delivered_ids": [
+          "E1",
+          "E2"
+        ],
+        "acked": 0,
+        "pending": 5
+      },
+      {
+        "op": "pull",
+        "delivered_ids": [
+          "E1",
+          "E2"
+        ],
+        "acked": 0,
+        "pending": 5
+      },
+      {
+        "op": "ack",
+        "acked": 2,
+        "pending": 3
+      },
+      {
+        "op": "pull",
+        "delivered_ids": [
+          "E3",
+          "E4"
+        ],
+        "acked": 2,
+        "pending": 1
+      },
+      {
+        "op": "query",
+        "event_id": "E3",
+        "found": true,
+        "status": "acked"
+      },
+      {
+        "op": "query",
+        "event_id": "E5",
+        "found": true,
+        "status": "pending"
+      },
+      {
+        "op": "query",
+        "event_id": "E99",
+        "found": false,
+        "status": "not_found"
+      }
+    ]
+  },
+  "notes": "终态事件必须带 experiment_id、attempt 与可查询的清单引用；外部 event_id 去重和漏投查询是契约要求，现有实现只有内部 dedupe_key。"
+}

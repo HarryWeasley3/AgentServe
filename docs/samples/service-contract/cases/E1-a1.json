@@ -1,0 +1,801 @@
+{
+  "case_id": "E1-a1",
+  "title": "E1-a1 完整离线回放，两个预期档位与日志齐全",
+  "kind": "acceptance",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 E1-a1",
+  "contract_gaps": [],
+  "input": {
+    "experiment_id": "E1",
+    "attempt": 1,
+    "run_ref": {
+      "commit": "e8219d74c0ffee00000000000000000000000000",
+      "worktree_dirty": true,
+      "diff_sha256": "b0a4c0d1e2f3a4b5c6d7e8f90123456789abcdef0123456789abcdef01234567",
+      "snapshot_sha256": "5f2b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b"
+    },
+    "expected": [
+      [
+        "radix",
+        "S1-multiturn"
+      ],
+      [
+        "naive",
+        "S1-multiturn"
+      ]
+    ],
+    "out_dir": "results/dsh-autoresearch/E1-a1",
+    "legacy_summary_only": false,
+    "execution": {
+      "state": "succeeded",
+      "exit_code": 0
+    }
+  },
+  "manifest": {
+    "files": [
+      {
+        "profile": "shared",
+        "scenario": "shared",
+        "scope": "shared",
+        "file_type": "summary",
+        "relative_path": "results/dsh-autoresearch/E1-a1/summary.json",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "json",
+        "bytes": 3792,
+        "sha256": "61b171b170684de81aa33df6efc9c18af772d0faa25362742473cfa8670b8087",
+        "content": {
+          "measured_at_utc": "2026-12-14T07:48:15Z",
+          "commit": "e8219d74c0ffee00000000000000000000000000",
+          "gpu_uuid": "GPU-00000000-0000-0000-0000-000000000000",
+          "gpu": "NVIDIA H100 80GB HBM3",
+          "host": "offline-sample",
+          "profiles": {
+            "radix": {
+              "config": {
+                "mode": "radix"
+              },
+              "server": {
+                "started_utc": "2026-12-14T07:47:38Z",
+                "command": [
+                  "python",
+                  "-m",
+                  "agentserve.bench",
+                  "--profile",
+                  "radix"
+                ],
+                "bench_ok": true,
+                "ready_s": 15.052,
+                "cleanup": {
+                  "before_used_mib": 15,
+                  "after_used_mib": 15,
+                  "apps_after": [],
+                  "new_pids": [],
+                  "process_group_stopped": true,
+                  "released": true
+                },
+                "finished_utc": "2026-12-14T07:48:20Z"
+              },
+              "gpu": {
+                "samples": 42,
+                "memory_total_mib": 81920.0,
+                "memory_used_mib": {
+                  "count": 42,
+                  "mean": 1180.0,
+                  "p50": 1140.0,
+                  "p90": 2100.0,
+                  "p95": 2800.0,
+                  "p99": 3600.0,
+                  "max": 3720.0,
+                  "min": 900.0
+                },
+                "utilization_pct": {
+                  "count": 42,
+                  "mean": 32.5,
+                  "p50": 30.0,
+                  "p90": 61.0,
+                  "p95": 74.0,
+                  "p99": 91.0,
+                  "max": 96.0,
+                  "min": 2.0
+                }
+              },
+              "boot": {
+                "ok": true
+              },
+              "engine": {
+                "cache_hit_ratio": 0.7718
+              }
+            },
+            "naive": {
+              "config": {
+                "mode": "naive"
+              },
+              "server": {
+                "started_utc": "2026-12-14T07:47:38Z",
+                "command": [
+                  "python",
+                  "-m",
+                  "agentserve.bench",
+                  "--profile",
+                  "naive"
+                ],
+                "bench_ok": true,
+                "ready_s": 23.574,
+                "cleanup": {
+                  "before_used_mib": 15,
+                  "after_used_mib": 15,
+                  "apps_after": [],
+                  "new_pids": [],
+                  "process_group_stopped": true,
+                  "released": true
+                },
+                "finished_utc": "2026-12-14T07:48:20Z"
+              },
+              "gpu": {
+                "samples": 42,
+                "memory_total_mib": 81920.0,
+                "memory_used_mib": {
+                  "count": 42,
+                  "mean": 1180.0,
+                  "p50": 1140.0,
+                  "p90": 2100.0,
+                  "p95": 2800.0,
+                  "p99": 3600.0,
+                  "max": 3760.0,
+                  "min": 900.0
+                },
+                "utilization_pct": {
+                  "count": 42,
+                  "mean": 32.5,
+                  "p50": 30.0,
+                  "p90": 61.0,
+                  "p95": 74.0,
+                  "p99": 91.0,
+                  "max": 96.0,
+                  "min": 2.0
+                }
+              },
+              "boot": {
+                "ok": true
+              },
+              "engine": {
+                "cache_hit_ratio": 0.0
+              }
+            }
+          },
+          "scenarios": {
+            "radix": {
+              "S1-multiturn": {
+                "client": {
+                  "requests": 7,
+                  "usable": 5,
+                  "warmup": 2,
+                  "errors": 0,
+                  "error_samples": [],
+                  "ttft_ms": {
+                    "count": 5,
+                    "mean": 54.914,
+                    "p50": 52.802,
+                    "p90": 84.483,
+                    "p95": 95.044,
+                    "p99": 110.884,
+                    "max": 79.203,
+                    "min": 42.242
+                  },
+                  "tpot_ms": {
+                    "count": 5,
+                    "mean": 7.027,
+                    "p50": 6.822,
+                    "p90": 10.915,
+                    "p95": 12.28,
+                    "p99": 14.326,
+                    "max": 9.551,
+                    "min": 5.458
+                  },
+                  "e2e_ms": {
+                    "count": 5,
+                    "mean": 485.334,
+                    "p50": 475.818,
+                    "p90": 761.309,
+                    "p95": 856.472,
+                    "p99": 999.218,
+                    "max": 570.982,
+                    "min": 380.654
+                  },
+                  "steps_delta": {
+                    "count": 5,
+                    "mean": -1.0,
+                    "p50": -1.0,
+                    "p90": 0.0,
+                    "p95": 0.0,
+                    "p99": 0.0,
+                    "max": 0,
+                    "min": -2
+                  },
+                  "streams": 5,
+                  "input_tokens": 7490,
+                  "output_tokens": 315,
+                  "measure_wall_s": 3.283,
+                  "input_token_rate": 2281.4,
+                  "output_token_rate": 95.9,
+                  "request_rate": 1.523,
+                  "throughput_basis": "legacy_wall_includes_warmup"
+                },
+                "engine": {
+                  "requests": 5,
+                  "matched_to_engine": 5,
+                  "engine_tokens": 320,
+                  "token_step_delta": {
+                    "count": 5,
+                    "mean": 1.0,
+                    "p50": 1.0,
+                    "p90": 1.0,
+                    "p95": 1.0,
+                    "p99": 1.0,
+                    "max": 1,
+                    "min": 1
+                  },
+                  "matched_tokens": 5781,
+                  "cache_hit_ratio": 0.7718,
+                  "token_count_mismatch_count": 5
+                },
+                "bench": {
+                  "scenario": "S1-multiturn",
+                  "started_utc": "2026-12-14T07:48:15Z",
+                  "wall_s": 3.283,
+                  "requests": 7,
+                  "errors": 0
+                }
+              }
+            },
+            "naive": {
+              "S1-multiturn": {
+                "client": {
+                  "requests": 7,
+                  "usable": 5,
+                  "warmup": 2,
+                  "errors": 0,
+                  "error_samples": [],
+                  "ttft_ms": {
+                    "count": 5,
+                    "mean": 78.53,
+                    "p50": 75.51,
+                    "p90": 120.816,
+                    "p95": 135.918,
+                    "p99": 158.571,
+                    "max": 113.265,
+                    "min": 60.408
+                  },
+                  "tpot_ms": {
+                    "count": 5,
+                    "mean": 10.28,
+                    "p50": 9.981,
+                    "p90": 15.97,
+                    "p95": 17.966,
+                    "p99": 20.96,
+                    "max": 13.973,
+                    "min": 7.985
+                  },
+                  "e2e_ms": {
+                    "count": 5,
+                    "mean": 716.439,
+                    "p50": 702.391,
+                    "p90": 1123.826,
+                    "p95": 1264.304,
+                    "p99": 1475.021,
+                    "max": 842.869,
+                    "min": 561.913
+                  },
+                  "steps_delta": {
+                    "count": 5,
+                    "mean": -1.0,
+                    "p50": -1.0,
+                    "p90": 0.0,
+                    "p95": 0.0,
+                    "p99": 0.0,
+                    "max": 0,
+                    "min": -2
+                  },
+                  "streams": 5,
+                  "input_tokens": 7490,
+                  "output_tokens": 315,
+                  "measure_wall_s": 4.512,
+                  "input_token_rate": 1660.4,
+                  "output_token_rate": 69.8,
+                  "request_rate": 1.108,
+                  "throughput_basis": "legacy_wall_includes_warmup"
+                },
+                "engine": {
+                  "requests": 5,
+                  "matched_to_engine": 5,
+                  "engine_tokens": 315,
+                  "token_step_delta": {
+                    "count": 5,
+                    "mean": 1.0,
+                    "p50": 1.0,
+                    "p90": 1.0,
+                    "p95": 1.0,
+                    "p99": 1.0,
+                    "max": 1,
+                    "min": 1
+                  },
+                  "matched_tokens": 5781,
+                  "cache_hit_ratio": 0.0,
+                  "token_count_mismatch_count": 5
+                },
+                "bench": {
+                  "scenario": "S1-multiturn",
+                  "started_utc": "2026-12-14T07:48:15Z",
+                  "wall_s": 4.512,
+                  "requests": 7,
+                  "errors": 0
+                }
+              }
+            }
+          },
+          "comparisons": {}
+        }
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "client_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/radix/client.jsonl",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 2422,
+        "sha256": "3e768cb40cd29d697da3fa2889fcadb330d72def2fd55cd715fa11c71c3ee763",
+        "content": [
+          {
+            "scenario": "S1-multiturn",
+            "index": -2,
+            "key": "e3d887d9e723ee570c2f8e551119cb0847864be0",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 56.8,
+            "first_chunk_ms": 58.0,
+            "e2e_ms": 490.8,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "1f70f2ecd81e629c",
+            "tpot_ms": 6.82,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null,
+            "warmup": 1
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": -1,
+            "key": "2a06d2a20afa797ab3bb0c125e39521be9795c2b",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 58.912,
+            "first_chunk_ms": 60.112,
+            "e2e_ms": 505.074,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "3773333d838d0409",
+            "tpot_ms": 7.161,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null,
+            "warmup": 1
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 0,
+            "key": "5b1f09013104a8226244c89cd19274addea92718",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 57.024,
+            "first_chunk_ms": 58.224,
+            "e2e_ms": 504.348,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "31c5ec253a5d4204",
+            "tpot_ms": 7.502,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 1,
+            "key": "a166a0d47e840c6341306dd821004a48ce99d512",
+            "input_len": 1050,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 59.136,
+            "first_chunk_ms": 60.336,
+            "e2e_ms": 518.622,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "7e3feb23db2e7b25",
+            "tpot_ms": 7.843,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 2,
+            "key": "c57ad799a3d9ccd97a9a4705f2b6ae2c81bf2913",
+            "input_len": 1100,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 61.248,
+            "first_chunk_ms": 62.448,
+            "e2e_ms": 532.896,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "eb85ac3128df1400",
+            "tpot_ms": 8.184,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 3,
+            "key": "e809a6fba88e1cf067d5471c578b4497031148e4",
+            "input_len": 1150,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 63.36,
+            "first_chunk_ms": 64.56,
+            "e2e_ms": 547.17,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "c2ac0e733744bfeb",
+            "tpot_ms": 8.525,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 4,
+            "key": "5b5ef5056e89fc94ad9556e4e10ed80759ee3c57",
+            "input_len": 1200,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 65.472,
+            "first_chunk_ms": 66.672,
+            "e2e_ms": 561.444,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "0365244104021bb7",
+            "tpot_ms": 8.866,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          }
+        ]
+      },
+      {
+        "profile": "radix",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "scheduler_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/radix/scheduler.jsonl",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 472,
+        "sha256": "ce9c199cb0c63037f32e1d24956066d1e7b86ba7a1723f0e2e2b611528b61047",
+        "content": [
+          {
+            "e": "boot",
+            "t": 0.0,
+            "profile": "radix"
+          },
+          {
+            "e": "arrive",
+            "t": 0.12,
+            "uid": 1,
+            "key": "5b1f09013104a8226244c89cd19274addea92718",
+            "input_len": 1000
+          },
+          {
+            "e": "match",
+            "t": 0.13,
+            "uid": 1,
+            "matched": 0,
+            "dt": 0.01
+          },
+          {
+            "e": "cache",
+            "t": 0.14,
+            "uid": 1,
+            "matched": 0,
+            "device_len": 0
+          },
+          {
+            "e": "schedule",
+            "t": 0.15,
+            "phase": "prefill",
+            "n": 1,
+            "dt": 0.004,
+            "reqs": [
+              1
+            ]
+          },
+          {
+            "e": "token",
+            "t": 0.2,
+            "uid": 1,
+            "tok": 1,
+            "finished": false
+          },
+          {
+            "e": "token",
+            "t": 0.45,
+            "uid": 1,
+            "tok": 60,
+            "finished": true
+          },
+          {
+            "e": "idle",
+            "t": 3.283,
+            "dt": 2.8,
+            "msgs": 0
+          }
+        ]
+      },
+      {
+        "profile": "naive",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "client_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/naive/client.jsonl",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 2416,
+        "sha256": "167f2425f05545d614ebbb8d8ee2d97ade9b67403fc7a7f5cd91b541370df402",
+        "content": [
+          {
+            "scenario": "S1-multiturn",
+            "index": -2,
+            "key": "3cc87a59ccad688c3bad1360c4a5910d76390564",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 79.5,
+            "first_chunk_ms": 80.7,
+            "e2e_ms": 717.4,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "778fc173aa4a53ad",
+            "tpot_ms": 9.98,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null,
+            "warmup": 1
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": -1,
+            "key": "1deb8470b0003b1bfdf423a9432a275278c35436",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 82.52,
+            "first_chunk_ms": 83.72,
+            "e2e_ms": 738.472,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "8431adc1ce761ce1",
+            "tpot_ms": 10.479,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null,
+            "warmup": 1
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 0,
+            "key": "3f3e8eda992d4e733f2488d134fe21803faa4c3e",
+            "input_len": 1000,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 81.54,
+            "first_chunk_ms": 82.74,
+            "e2e_ms": 744.544,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "d3e4e1511037d520",
+            "tpot_ms": 10.978,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 1,
+            "key": "eba07172c39661529802e16f3dcadb23d00dfd60",
+            "input_len": 1050,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 84.56,
+            "first_chunk_ms": 85.76,
+            "e2e_ms": 765.616,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "662578f5c8f4d04c",
+            "tpot_ms": 11.477,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 2,
+            "key": "6bc651290f37696a4ac4b50ec8a55df376d0ee23",
+            "input_len": 1100,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 87.58,
+            "first_chunk_ms": 88.78,
+            "e2e_ms": 786.688,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "cd30f4b5cf0b25ed",
+            "tpot_ms": 11.976,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 3,
+            "key": "03ff8381565b3ecc54c46a319e4dfdf131d7c2da",
+            "input_len": 1150,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 90.6,
+            "first_chunk_ms": 91.8,
+            "e2e_ms": 807.76,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "fcda109b81283174",
+            "tpot_ms": 12.475,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          },
+          {
+            "scenario": "S1-multiturn",
+            "index": 4,
+            "key": "4989585d2feb90a0e1bfd3b7ff6dc30009e5d40d",
+            "input_len": 1200,
+            "max_tokens": 64,
+            "ntokens": 60,
+            "ttft_ms": 93.62,
+            "first_chunk_ms": 94.82,
+            "e2e_ms": 828.832,
+            "sse_events": 64,
+            "finish_chunks": 1,
+            "text_chars": 210,
+            "text_sha256": "952b7cd5e280c5df",
+            "tpot_ms": 12.974,
+            "text": "sample output",
+            "steps_delta": -1,
+            "error": null
+          }
+        ]
+      },
+      {
+        "profile": "naive",
+        "scenario": "S1-multiturn",
+        "scope": "profile_scenario",
+        "file_type": "scheduler_log",
+        "relative_path": "results/dsh-autoresearch/E1-a1/naive/scheduler.jsonl",
+        "owner": {
+          "experiment_id": "E1",
+          "attempt": 1
+        },
+        "present": true,
+        "encoding": "jsonl",
+        "bytes": 472,
+        "sha256": "992a3e1a2bd11af124ab0cc80b476ab4273343d055e2f5b5a3ff96996aa6dd56",
+        "content": [
+          {
+            "e": "boot",
+            "t": 0.0,
+            "profile": "naive"
+          },
+          {
+            "e": "arrive",
+            "t": 0.12,
+            "uid": 1,
+            "key": "3f3e8eda992d4e733f2488d134fe21803faa4c3e",
+            "input_len": 1000
+          },
+          {
+            "e": "match",
+            "t": 0.13,
+            "uid": 1,
+            "matched": 0,
+            "dt": 0.01
+          },
+          {
+            "e": "cache",
+            "t": 0.14,
+            "uid": 1,
+            "matched": 0,
+            "device_len": 0
+          },
+          {
+            "e": "schedule",
+            "t": 0.15,
+            "phase": "prefill",
+            "n": 1,
+            "dt": 0.004,
+            "reqs": [
+              1
+            ]
+          },
+          {
+            "e": "token",
+            "t": 0.2,
+            "uid": 1,
+            "tok": 1,
+            "finished": false
+          },
+          {
+            "e": "token",
+            "t": 0.45,
+            "uid": 1,
+            "tok": 60,
+            "finished": true
+          },
+          {
+            "e": "idle",
+            "t": 3.283,
+            "dt": 2.8,
+            "msgs": 0
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "pass",
+    "accepted": true,
+    "reasons": [],
+    "missing": []
+  },
+  "notes": "本地目录离线回放，输入与产物都不引用主工作区真实路径。"
+}

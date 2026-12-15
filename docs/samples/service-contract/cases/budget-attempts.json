@@ -1,0 +1,104 @@
+{
+  "case_id": "budget-attempts",
+  "title": "跨尝试累计 GPU 秒预算与尝试上限：重试不重置预算，max_retries=0 不允许重试",
+  "kind": "budget",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 budget-attempts",
+  "contract_gaps": [
+    "G3"
+  ],
+  "input": {
+    "experiments": [
+      {
+        "experiment_id": "E7a",
+        "budget_seconds": 3600,
+        "attempt_gpu_seconds": [
+          1500,
+          1500
+        ],
+        "max_retries": 2,
+        "retries_used": 2,
+        "requested_next_seconds": 1800
+      },
+      {
+        "experiment_id": "E7b",
+        "budget_seconds": 3600,
+        "attempt_gpu_seconds": [],
+        "max_retries": 0,
+        "retries_used": 0,
+        "requested_next_seconds": 600
+      },
+      {
+        "experiment_id": "E7c",
+        "budget_seconds": 5000,
+        "attempt_gpu_seconds": [
+          1500
+        ],
+        "max_retries": 3,
+        "retries_used": 1,
+        "requested_next_seconds": 1800
+      },
+      {
+        "experiment_id": "E7d",
+        "budget_seconds": 3500,
+        "attempt_gpu_seconds": [
+          1000,
+          1000
+        ],
+        "max_retries": 2,
+        "retries_used": 1,
+        "requested_next_seconds": 1800
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "experiment_id": "E7a",
+        "outcome": "rejected",
+        "code": "attempts_exhausted",
+        "reasons": [
+          "attempts_exhausted",
+          "budget_exhausted"
+        ],
+        "used_seconds": 3000,
+        "projected_seconds": 4800,
+        "remaining_after_seconds": null
+      },
+      {
+        "experiment_id": "E7b",
+        "outcome": "rejected",
+        "code": "attempts_exhausted",
+        "reasons": [
+          "attempts_exhausted"
+        ],
+        "used_seconds": 0,
+        "projected_seconds": 600,
+        "remaining_after_seconds": null
+      },
+      {
+        "experiment_id": "E7c",
+        "outcome": "accepted",
+        "code": "ok",
+        "reasons": [],
+        "used_seconds": 1500,
+        "projected_seconds": 3300,
+        "remaining_after_seconds": 1700
+      },
+      {
+        "experiment_id": "E7d",
+        "outcome": "rejected",
+        "code": "budget_exhausted",
+        "reasons": [
+          "budget_exhausted"
+        ],
+        "used_seconds": 2000,
+        "projected_seconds": 3800,
+        "remaining_after_seconds": null
+      }
+    ]
+  },
+  "notes": "现有实现只有全局每日 GPU 小时预算，且 max_retries=0 不触发上限检查，缺口记作 G3。"
+}

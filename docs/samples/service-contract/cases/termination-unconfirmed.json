@@ -1,0 +1,102 @@
+{
+  "case_id": "termination-unconfirmed",
+  "title": "未确认进程终止时保留租约与残件，确认后才进入终态并释放租约",
+  "kind": "termination",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 termination-unconfirmed",
+  "contract_gaps": [
+    "G6"
+  ],
+  "input": {
+    "experiment_id": "E3",
+    "attempt": 1,
+    "lease": {
+      "lease_id": "L1",
+      "state": "active"
+    },
+    "retained_artifacts": [
+      "results/dsh-autoresearch/E3-a1/radix/client.jsonl"
+    ],
+    "ticks": [
+      {
+        "tick": 1,
+        "backend": {
+          "terminate": {
+            "success": true,
+            "signaled": false
+          },
+          "status": {
+            "present": true,
+            "owner_experiment_id": "E3",
+            "attempt": 2,
+            "state": "running"
+          }
+        }
+      },
+      {
+        "tick": 2,
+        "backend": {
+          "terminate": {
+            "success": false,
+            "signaled": false
+          },
+          "status": {
+            "present": false
+          }
+        }
+      },
+      {
+        "tick": 3,
+        "backend": {
+          "terminate": {
+            "success": true,
+            "signaled": true
+          },
+          "status": {
+            "present": true,
+            "owner_experiment_id": "E3",
+            "attempt": 1,
+            "state": "finished"
+          }
+        }
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "ticks": [
+      {
+        "tick": 1,
+        "confirmed": false,
+        "reason": "attempt_mismatch",
+        "experiment_state": "cancelling",
+        "lease_state": "active",
+        "termination_pending": true
+      },
+      {
+        "tick": 2,
+        "confirmed": false,
+        "reason": "terminate_not_confirmed",
+        "experiment_state": "cancelling",
+        "lease_state": "active",
+        "termination_pending": true
+      },
+      {
+        "tick": 3,
+        "confirmed": true,
+        "reason": "confirmed",
+        "experiment_state": "cancelled",
+        "lease_state": "released",
+        "termination_pending": false
+      }
+    ],
+    "final": {
+      "experiment_state": "cancelled",
+      "lease_state": "released",
+      "termination_pending": false,
+      "artifacts_retained": true
+    }
+  },
+  "notes": "状态文件归属其他 attempt、无状态文件且 terminate 失败都保持租约；attempt 匹配且状态 finished 才确认停止。"
+}

@@ -1,0 +1,159 @@
+{
+  "case_id": "cancel-retry",
+  "title": "取消与重试：排队取消不启动，显式重试递增 attempt，活动取消确认后才释放租约",
+  "kind": "cancel_retry",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 cancel-retry",
+  "contract_gaps": [
+    "G3",
+    "G6"
+  ],
+  "input": {
+    "experiment_id": "E6",
+    "max_retries": 2,
+    "ops": [
+      {
+        "op": "cancel"
+      },
+      {
+        "op": "retry"
+      },
+      {
+        "op": "launch"
+      },
+      {
+        "op": "finish",
+        "state": "failed"
+      },
+      {
+        "op": "retry"
+      },
+      {
+        "op": "launch"
+      },
+      {
+        "op": "cancel"
+      },
+      {
+        "op": "tick",
+        "backend": {
+          "terminate": {
+            "success": true,
+            "signaled": false
+          },
+          "status": {
+            "present": true,
+            "owner_experiment_id": "E6",
+            "attempt": 1,
+            "state": "running"
+          }
+        }
+      },
+      {
+        "op": "tick",
+        "backend": {
+          "terminate": {
+            "success": true,
+            "signaled": true
+          },
+          "status": {
+            "present": true,
+            "owner_experiment_id": "E6",
+            "attempt": 2,
+            "state": "finished"
+          }
+        }
+      },
+      {
+        "op": "retry"
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "op": "cancel",
+        "changed": true,
+        "cancellation_requested": false,
+        "state": "cancelled",
+        "started": false
+      },
+      {
+        "op": "retry",
+        "outcome": "queued",
+        "attempt": 0,
+        "retries_used": 1,
+        "state": "queued"
+      },
+      {
+        "op": "launch",
+        "attempt": 1,
+        "state": "running",
+        "run_dir": "results/dsh-autoresearch/E6-a1",
+        "lease_state": "active"
+      },
+      {
+        "op": "finish",
+        "attempt": 1,
+        "state": "failed",
+        "lease_state": "released"
+      },
+      {
+        "op": "retry",
+        "outcome": "queued",
+        "attempt": 1,
+        "retries_used": 2,
+        "state": "queued"
+      },
+      {
+        "op": "launch",
+        "attempt": 2,
+        "state": "running",
+        "run_dir": "results/dsh-autoresearch/E6-a2",
+        "lease_state": "active"
+      },
+      {
+        "op": "cancel",
+        "changed": true,
+        "cancellation_requested": true,
+        "state": "cancelling",
+        "started": false
+      },
+      {
+        "op": "tick",
+        "confirmed": false,
+        "reason": "attempt_mismatch",
+        "state": "cancelling",
+        "lease_state": "active",
+        "termination_pending": true
+      },
+      {
+        "op": "tick",
+        "confirmed": true,
+        "reason": "confirmed",
+        "state": "cancelled",
+        "lease_state": "released",
+        "termination_pending": false
+      },
+      {
+        "op": "retry",
+        "outcome": "rejected",
+        "code": "attempts_exhausted",
+        "attempt": 2,
+        "retries_used": 2,
+        "state": "cancelled"
+      }
+    ],
+    "final": {
+      "state": "cancelled",
+      "attempt": 2,
+      "retries_used": 2,
+      "lease_state": "released",
+      "termination_pending": false,
+      "artifacts_retained": true
+    }
+  },
+  "notes": "重试沿用实验 ID、启动时才递增 attempt、每次使用独立运行目录；取消不自动重试。"
+}

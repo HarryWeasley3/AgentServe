@@ -1,0 +1,24 @@
+{
+  "case_id": "fixture-case",
+  "title": "离线校验器坏输入夹具",
+  "kind": "escalation",
+  "source": "offline fixture for verifier CLI rejection tests",
+  "contract_gaps": [
+    "G1",
+    "G1"
+  ],
+  "input": {
+    "events": [
+      {
+        "event_id": "e1",
+        "category": "defect"
+      }
+    ]
+  },
+  "manifest": {},
+  "expected": {
+    "routes": {
+      "e1": "bot"
+    }
+  }
+}

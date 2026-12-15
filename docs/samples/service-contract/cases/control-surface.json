@@ -1,0 +1,820 @@
+{
+  "case_id": "control-surface",
+  "title": "DSH 到服务的十五个控制方法响应形状与文档漂移核对",
+  "kind": "control",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 control-surface",
+  "contract_gaps": [
+    "G7"
+  ],
+  "input": {
+    "direction": "dsh_to_service",
+    "calls": [
+      {
+        "method": "ping",
+        "response": {
+          "ok": true,
+          "result": {
+            "version": "0.1.0",
+            "pid": 1234,
+            "uptime_s": 12.5,
+            "paused": false
+          }
+        },
+        "contracts_doc_fields": [
+          "version",
+          "pid",
+          "uptime_s"
+        ]
+      },
+      {
+        "method": "status",
+        "response": {
+          "ok": true,
+          "result": {
+            "paused": false,
+            "servers": [
+              {
+                "name": "local-a",
+                "online": true
+              }
+            ],
+            "gpus": [
+              {
+                "server": "local-a",
+                "index": 0,
+                "uuid": "GPU-00000000-0000-0000-0000-000000000000",
+                "name": "NVIDIA H100 80GB HBM3",
+                "state": "idle",
+                "reason": "",
+                "memory_total_mb": 81920,
+                "memory_free_mb": 80000,
+                "utilization_pct": 0.0,
+                "temperature_c": 32.0,
+                "processes": []
+              }
+            ],
+            "queue": {
+              "queued": [],
+              "active": [],
+              "counts": {
+                "queued": 0,
+                "active": 0
+              }
+            },
+            "experiments": {
+              "queued": 0,
+              "active": 0,
+              "finished": 1,
+              "failed": 0,
+              "cancelled": 0
+            },
+            "projects": [
+              {
+                "name": "demo",
+                "adapter": "agentserve",
+                "workdir": "/var/tmp/demo"
+              }
+            ],
+            "cycle": {
+              "last_tick_at": 1765000000.0,
+              "started_at": 1764999000.0,
+              "ticks": 10
+            },
+            "budget": {
+              "daily_gpu_hour_budget": 8.0,
+              "gpu_hours_used": 1.0,
+              "gpu_hours_remaining": 7.0,
+              "enforced": true,
+              "day": "2026-12-14"
+            },
+            "counts": {
+              "queued": 0,
+              "active": 0,
+              "finished": 1,
+              "failed": 0,
+              "cancelled": 0
+            },
+            "updated_at": 1765000000.0
+          }
+        },
+        "contracts_doc_fields": [
+          "servers",
+          "gpus",
+          "queue",
+          "experiments",
+          "projects",
+          "cycle",
+          "budget",
+          "updated_at"
+        ]
+      },
+      {
+        "method": "gpus",
+        "response": {
+          "ok": true,
+          "result": {
+            "gpus": [],
+            "servers": [
+              {
+                "name": "local-a",
+                "online": true
+              }
+            ],
+            "summary": {
+              "total": 0,
+              "launchable": 0,
+              "servers_online": 1,
+              "servers_total": 1
+            },
+            "sampled_at": 1765000000.0
+          }
+        },
+        "contracts_doc_fields": [
+          "gpus",
+          "servers",
+          "sampled_at"
+        ]
+      },
+      {
+        "method": "queue",
+        "response": {
+          "ok": true,
+          "result": {
+            "queued": [],
+            "active": [],
+            "recent": [],
+            "counts": {
+              "queued": 0,
+              "active": 0,
+              "recent": 0
+            },
+            "paused": false
+          }
+        },
+        "contracts_doc_fields": [
+          "queued",
+          "active",
+          "counts"
+        ]
+      },
+      {
+        "method": "experiment",
+        "response": {
+          "ok": true,
+          "result": {
+            "id": "E13",
+            "project": "demo",
+            "hypothesis": "offline control surface sample",
+            "command": [
+              "python",
+              "-c",
+              "print(1)"
+            ],
+            "workdir": "/var/tmp/demo/E13",
+            "env": {},
+            "baseline_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "candidate_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "gpus_required": 1,
+            "min_memory_mb": 0,
+            "allowed_servers": [],
+            "allowed_gpus": [],
+            "priority": 100,
+            "max_runtime_s": 3600,
+            "max_retries": 0,
+            "log_file": null,
+            "artifacts_dir": null,
+            "acceptance": {},
+            "adapter": "fake",
+            "adapter_params": {},
+            "idempotency_key": "k-E13",
+            "state": "queued",
+            "attempts": 0,
+            "exit_code": null,
+            "summary": null,
+            "created_at": 1765000000.0,
+            "updated_at": 1765000000.0,
+            "started_at": null,
+            "finished_at": null,
+            "lease_id": null,
+            "owner": null,
+            "display_state": "queued",
+            "gpu_count": 1,
+            "leases": [],
+            "run_status": {
+              "state": "queued"
+            },
+            "events": []
+          }
+        }
+      },
+      {
+        "method": "submit",
+        "response": {
+          "ok": true,
+          "result": {
+            "experiment": {
+              "id": "E13",
+              "project": "demo",
+              "hypothesis": "offline control surface sample",
+              "command": [
+                "python",
+                "-c",
+                "print(1)"
+              ],
+              "workdir": "/var/tmp/demo/E13",
+              "env": {},
+              "baseline_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "candidate_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "gpus_required": 1,
+              "min_memory_mb": 0,
+              "allowed_servers": [],
+              "allowed_gpus": [],
+              "priority": 100,
+              "max_runtime_s": 3600,
+              "max_retries": 0,
+              "log_file": null,
+              "artifacts_dir": null,
+              "acceptance": {},
+              "adapter": "fake",
+              "adapter_params": {},
+              "idempotency_key": "k-E13",
+              "state": "queued",
+              "attempts": 0,
+              "exit_code": null,
+              "summary": null,
+              "created_at": 1765000000.0,
+              "updated_at": 1765000000.0,
+              "started_at": null,
+              "finished_at": null,
+              "lease_id": null,
+              "owner": null
+            },
+            "deduplicated": false,
+            "workdir": "/var/tmp/demo/E13",
+            "note": ""
+          }
+        }
+      },
+      {
+        "method": "submit",
+        "response": {
+          "ok": true,
+          "result": {
+            "experiment": {
+              "id": "E13",
+              "project": "demo",
+              "hypothesis": "offline control surface sample",
+              "command": [
+                "python",
+                "-c",
+                "print(1)"
+              ],
+              "workdir": "/var/tmp/demo/E13",
+              "env": {},
+              "baseline_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "candidate_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "gpus_required": 1,
+              "min_memory_mb": 0,
+              "allowed_servers": [],
+              "allowed_gpus": [],
+              "priority": 100,
+              "max_runtime_s": 3600,
+              "max_retries": 0,
+              "log_file": null,
+              "artifacts_dir": null,
+              "acceptance": {},
+              "adapter": "fake",
+              "adapter_params": {},
+              "idempotency_key": "k-E13",
+              "state": "queued",
+              "attempts": 0,
+              "exit_code": null,
+              "summary": null,
+              "created_at": 1765000000.0,
+              "updated_at": 1765000000.0,
+              "started_at": null,
+              "finished_at": null,
+              "lease_id": null,
+              "owner": null
+            },
+            "deduplicated": true
+          }
+        }
+      },
+      {
+        "method": "cancel",
+        "response": {
+          "ok": true,
+          "result": {
+            "experiment": {
+              "id": "E13",
+              "project": "demo",
+              "hypothesis": "offline control surface sample",
+              "command": [
+                "python",
+                "-c",
+                "print(1)"
+              ],
+              "workdir": "/var/tmp/demo/E13",
+              "env": {},
+              "baseline_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "candidate_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "gpus_required": 1,
+              "min_memory_mb": 0,
+              "allowed_servers": [],
+              "allowed_gpus": [],
+              "priority": 100,
+              "max_runtime_s": 3600,
+              "max_retries": 0,
+              "log_file": null,
+              "artifacts_dir": null,
+              "acceptance": {},
+              "adapter": "fake",
+              "adapter_params": {},
+              "idempotency_key": "k-E13",
+              "state": "cancelled",
+              "attempts": 0,
+              "exit_code": null,
+              "summary": null,
+              "created_at": 1765000000.0,
+              "updated_at": 1765000000.0,
+              "started_at": null,
+              "finished_at": null,
+              "lease_id": null,
+              "owner": null
+            },
+            "changed": true,
+            "cancellation_requested": false,
+            "previous_state": "queued"
+          }
+        },
+        "contracts_doc_fields": [
+          "experiment",
+          "changed"
+        ]
+      },
+      {
+        "method": "retry",
+        "response": {
+          "ok": true,
+          "result": {
+            "experiment": {
+              "id": "E13",
+              "project": "demo",
+              "hypothesis": "offline control surface sample",
+              "command": [
+                "python",
+                "-c",
+                "print(1)"
+              ],
+              "workdir": "/var/tmp/demo/E13",
+              "env": {},
+              "baseline_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "candidate_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "gpus_required": 1,
+              "min_memory_mb": 0,
+              "allowed_servers": [],
+              "allowed_gpus": [],
+              "priority": 100,
+              "max_runtime_s": 3600,
+              "max_retries": 0,
+              "log_file": null,
+              "artifacts_dir": null,
+              "acceptance": {},
+              "adapter": "fake",
+              "adapter_params": {},
+              "idempotency_key": "k-E13",
+              "state": "failed",
+              "attempts": 1,
+              "exit_code": 1,
+              "summary": null,
+              "created_at": 1765000000.0,
+              "updated_at": 1765000000.0,
+              "started_at": null,
+              "finished_at": null,
+              "lease_id": null,
+              "owner": null
+            },
+            "previous_state": "failed"
+          }
+        },
+        "forbidden_result_fields": [
+          "changed"
+        ],
+        "contracts_doc_fields": [
+          "experiment",
+          "changed"
+        ]
+      },
+      {
+        "method": "pause",
+        "response": {
+          "ok": true,
+          "result": {
+            "paused": true,
+            "reason": "maintenance"
+          }
+        },
+        "contracts_doc_fields": [
+          "paused",
+          "projects"
+        ]
+      },
+      {
+        "method": "resume",
+        "response": {
+          "ok": true,
+          "result": {
+            "paused": false
+          }
+        },
+        "contracts_doc_fields": [
+          "paused",
+          "projects"
+        ]
+      },
+      {
+        "method": "directive",
+        "response": {
+          "ok": true,
+          "result": {
+            "recorded": true,
+            "directive": {
+              "text": "prioritise latency regressions",
+              "project": "demo",
+              "created_at": 1765000000.0,
+              "source": "dsh"
+            }
+          }
+        },
+        "contracts_doc_fields": [
+          "accepted",
+          "path"
+        ]
+      },
+      {
+        "method": "events",
+        "response": {
+          "ok": true,
+          "result": {
+            "events": [
+              {
+                "id": "A1",
+                "kind": "experiment_finished",
+                "payload": {
+                  "experiment_id": "E13",
+                  "attempt": 1
+                },
+                "created_at": 1765000000.0
+              }
+            ],
+            "count": 1,
+            "acked": false,
+            "pending": 1
+          }
+        },
+        "contracts_doc_fields": [
+          "events",
+          "pending"
+        ]
+      },
+      {
+        "method": "ack",
+        "response": {
+          "ok": true,
+          "result": {
+            "acknowledged": 1,
+            "pending": 0
+          }
+        },
+        "contracts_doc_fields": [
+          "acked"
+        ]
+      },
+      {
+        "method": "report",
+        "response": {
+          "ok": true,
+          "result": {
+            "project": "demo",
+            "generated_at": 1765000000.0,
+            "improved": [
+              "E13"
+            ],
+            "regressed": [],
+            "inconclusive": [
+              "E14"
+            ],
+            "counts": {
+              "finished": 2,
+              "improved": 1,
+              "regressed": 0,
+              "inconclusive": 1
+            },
+            "cycles": 3,
+            "budget": {
+              "daily_gpu_hour_budget": 8.0,
+              "gpu_hours_used": 1.5,
+              "gpu_hours_remaining": 6.5,
+              "enforced": true,
+              "day": "2026-12-14"
+            }
+          }
+        },
+        "contracts_doc_fields": [
+          "markdown",
+          "stats"
+        ]
+      },
+      {
+        "method": "budget",
+        "response": {
+          "ok": true,
+          "result": {
+            "daily_gpu_hour_budget": 8.0,
+            "gpu_hours_used": 1.5,
+            "gpu_hours_remaining": 6.5,
+            "enforced": true,
+            "day": "2026-12-14"
+          }
+        },
+        "contracts_doc_fields": [
+          "gpu_hours_today",
+          "limit",
+          "cycles",
+          "tokens",
+          "exhausted"
+        ]
+      }
+    ],
+    "report": {
+      "project": "demo",
+      "improved": [
+        "E13"
+      ],
+      "regressed": [],
+      "inconclusive": [
+        "E14"
+      ],
+      "counts": {
+        "finished": 2,
+        "improved": 1,
+        "regressed": 0,
+        "inconclusive": 1
+      }
+    },
+    "directive": {
+      "text": "prioritise latency regressions",
+      "project": "demo",
+      "source": "dsh"
+    }
+  },
+  "manifest": {
+    "routes_checked": [
+      "ping",
+      "status",
+      "gpus",
+      "queue",
+      "experiment",
+      "submit",
+      "cancel",
+      "retry",
+      "pause",
+      "resume",
+      "directive",
+      "events",
+      "ack",
+      "report",
+      "budget"
+    ],
+    "contracts_doc_lines": "docs/contracts.md 第 25-37 行"
+  },
+  "expected": {
+    "direction": "dsh_to_service",
+    "method_count": 16,
+    "coverage_missing": [],
+    "coverage_extra": [],
+    "drifted_methods": [
+      "ack",
+      "budget",
+      "cancel",
+      "directive",
+      "events",
+      "gpus",
+      "pause",
+      "ping",
+      "queue",
+      "report",
+      "resume",
+      "retry",
+      "status"
+    ],
+    "results": [
+      {
+        "method": "ping",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "paused"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "status",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "counts",
+          "paused"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "gpus",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "summary"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "queue",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "paused",
+          "recent"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "experiment",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [],
+        "drift_detected": false
+      },
+      {
+        "method": "submit",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [],
+        "drift_detected": false
+      },
+      {
+        "method": "submit",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [],
+        "drift_detected": false
+      },
+      {
+        "method": "cancel",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "previous_state"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "retry",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "changed"
+        ],
+        "result_required_fields_not_in_doc": [
+          "previous_state"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "pause",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "projects"
+        ],
+        "result_required_fields_not_in_doc": [
+          "reason"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "resume",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "projects"
+        ],
+        "result_required_fields_not_in_doc": [],
+        "drift_detected": true
+      },
+      {
+        "method": "directive",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "accepted",
+          "path"
+        ],
+        "result_required_fields_not_in_doc": [
+          "directive",
+          "recorded"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "events",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [],
+        "result_required_fields_not_in_doc": [
+          "acked",
+          "count"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "ack",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "acked"
+        ],
+        "result_required_fields_not_in_doc": [
+          "acknowledged",
+          "pending"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "report",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "markdown",
+          "stats"
+        ],
+        "result_required_fields_not_in_doc": [
+          "budget",
+          "counts",
+          "cycles",
+          "generated_at",
+          "improved",
+          "inconclusive",
+          "project",
+          "regressed"
+        ],
+        "drift_detected": true
+      },
+      {
+        "method": "budget",
+        "status": "ok",
+        "missing_required_fields": [],
+        "forbidden_present": [],
+        "doc_fields_not_in_result": [
+          "cycles",
+          "exhausted",
+          "gpu_hours_today",
+          "limit",
+          "tokens"
+        ],
+        "result_required_fields_not_in_doc": [
+          "daily_gpu_hour_budget",
+          "day",
+          "enforced",
+          "gpu_hours_remaining",
+          "gpu_hours_used"
+        ],
+        "drift_detected": true
+      }
+    ]
+  },
+  "notes": "每个调用按 handlers.py 的 Observed 返回形状构造；contracts_doc_fields 记录 docs/contracts.md 明确写出的返回键，用于双向核对文档漂移。submit 的文档漂移在参数（单个 experiment 对比平铺字段）而非返回键，因此该调用没有 contracts_doc_fields。retry 的 changed 不在实际响应中，作为 forbidden_result_fields 检查。"
+}

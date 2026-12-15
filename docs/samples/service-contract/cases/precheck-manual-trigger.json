@@ -1,0 +1,153 @@
+{
+  "case_id": "precheck-manual-trigger",
+  "title": "AR-CHECK-01：手动触发跳过 precheck，执行端仍强制检查授权、版本、快照、预算与租约",
+  "kind": "precheck",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 precheck-manual-trigger",
+  "contract_gaps": [
+    "G2"
+  ],
+  "input": {
+    "requests": [
+      {
+        "request_id": "p1",
+        "entry": "manual_trigger",
+        "caller_precheck_claimed": false,
+        "params": {
+          "project": "agentserve",
+          "experiment_id": "E9",
+          "attempt": 1
+        },
+        "checks": {
+          "authorization": {
+            "granted": true,
+            "project": "agentserve",
+            "expired": false
+          },
+          "version_binding": {
+            "immutable": false,
+            "ref": "worktree-diff"
+          },
+          "snapshot": {
+            "valid": true,
+            "ref": "snap-1"
+          },
+          "budget": {
+            "bound": true,
+            "limit_seconds": 3600,
+            "used_seconds": 0
+          },
+          "lease": {
+            "active": false,
+            "experiment_id": "E9",
+            "attempt": 1
+          }
+        }
+      },
+      {
+        "request_id": "p2",
+        "entry": "software_api",
+        "caller_precheck_claimed": true,
+        "params": {
+          "project": "agentserve",
+          "experiment_id": "E9",
+          "attempt": 1
+        },
+        "checks": {
+          "authorization": {
+            "granted": true,
+            "project": "agentserve",
+            "expired": false
+          },
+          "version_binding": {
+            "immutable": true,
+            "ref": "e8219d74c0ffee00000000000000000000000000"
+          },
+          "snapshot": {
+            "valid": true,
+            "ref": "snap-1"
+          },
+          "budget": {
+            "bound": true,
+            "limit_seconds": 3600,
+            "used_seconds": 100
+          },
+          "lease": {
+            "active": true,
+            "experiment_id": "E9",
+            "attempt": 1
+          }
+        }
+      },
+      {
+        "request_id": "p3",
+        "entry": "manual_trigger",
+        "caller_precheck_claimed": true,
+        "params": {
+          "project": "agentserve",
+          "experiment_id": "E9",
+          "attempt": 1
+        },
+        "checks": {
+          "authorization": {
+            "granted": true,
+            "project": "agentserve",
+            "expired": false
+          },
+          "version_binding": {
+            "immutable": true,
+            "ref": "e8219d74c0ffee00000000000000000000000000"
+          },
+          "snapshot": {
+            "valid": false,
+            "ref": ""
+          },
+          "budget": {
+            "bound": true,
+            "limit_seconds": 3600,
+            "used_seconds": 3600
+          },
+          "lease": {
+            "active": true,
+            "experiment_id": "E9",
+            "attempt": 1
+          }
+        }
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "request_id": "p1",
+        "decision": "rejected",
+        "code": "precheck_failed",
+        "started": false,
+        "missing_checks": [
+          "version",
+          "lease"
+        ]
+      },
+      {
+        "request_id": "p2",
+        "decision": "accepted",
+        "code": "ok",
+        "started": true,
+        "missing_checks": []
+      },
+      {
+        "request_id": "p3",
+        "decision": "rejected",
+        "code": "precheck_failed",
+        "started": false,
+        "missing_checks": [
+          "snapshot",
+          "budget"
+        ]
+      }
+    ]
+  },
+  "notes": "precheck 只提示，不是安全边界；即使调用方声称 precheck 已通过，执行端仍拒绝缺项。"
+}

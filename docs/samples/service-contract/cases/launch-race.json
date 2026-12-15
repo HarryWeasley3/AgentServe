@@ -1,0 +1,56 @@
+{
+  "case_id": "launch-race",
+  "title": "启动竞争：同一张 GPU 的并发启动只能成功一次",
+  "kind": "lease_race",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 launch-race",
+  "contract_gaps": [],
+  "input": {
+    "server": "local-gpu-0",
+    "requests": [
+      {
+        "request_id": "launch-1",
+        "experiment_id": "E1",
+        "attempt": 1,
+        "gpu_index": 0
+      },
+      {
+        "request_id": "launch-2",
+        "experiment_id": "E2",
+        "attempt": 1,
+        "gpu_index": 0
+      },
+      {
+        "request_id": "launch-3",
+        "experiment_id": "E3",
+        "attempt": 1,
+        "gpu_index": 1
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "acquired": [
+      "launch-1",
+      "launch-3"
+    ],
+    "rejected": [
+      {
+        "request_id": "launch-2",
+        "code": "conflict"
+      }
+    ],
+    "attempts_recorded": [
+      {
+        "experiment_id": "E1",
+        "attempt": 1
+      },
+      {
+        "experiment_id": "E3",
+        "attempt": 1
+      }
+    ]
+  },
+  "notes": "竞争失败的一方不记录 attempt、不启动、不等待后偷偷启动。"
+}

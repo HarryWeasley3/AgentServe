@@ -1,0 +1,226 @@
+{
+  "contract": "experiment-service-v0.1",
+  "scope": "本地离线契约与通信验证；不含真实服务、GPU、SSH、远端或 AutoResearch 实测",
+  "sources": [
+    "AgentServe docs/design/v04-service-contract.md",
+    "AutoResearch: docs/contracts.md",
+    "AutoResearch: docs/acceptance.md",
+    "AutoResearch: python/src/dsh_autoresearch/service/handlers.py",
+    "AutoResearch: python/src/dsh_autoresearch/service/supervisor.py",
+    "AutoResearch: python/src/dsh_autoresearch/store.py",
+    "AutoResearch: python/src/dsh_autoresearch/adapters/agentserve.py"
+  ],
+  "canonicalization": "object: json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8'); rows: 每行一个 canonical object 并以 \\n 结尾，等价于 client.jsonl 与 scheduler.jsonl 的字节；.jsonl 被 .gitignore 忽略，因此行内容以 JSON 数组内嵌在案例里，清单的 bytes 与 sha256 按上述规则重算。",
+  "storage_note": "案例中的 client.jsonl 与 scheduler.jsonl 是回放目录里的逻辑相对路径；本仓库中原始行对象内嵌在 cases/*.json 的 manifest.files[].content 内。control 与 feedback 案例是控制方法响应和反馈对象的离线样例，不依赖真实服务；tests/fixtures/service-contract-invalid 下的坏输入夹具不属于本清单。",
+  "gaps": [
+    {
+      "id": "G1",
+      "title": "同幂等键异参未拒绝",
+      "cases": [
+        "idempotency"
+      ]
+    },
+    {
+      "id": "G2",
+      "title": "缺少启动前强制 precheck、授权、不可变版本与快照绑定",
+      "cases": [
+        "precheck-manual-trigger"
+      ]
+    },
+    {
+      "id": "G3",
+      "title": "重试与跨尝试累计预算未实现，max_retries=0 语义错误",
+      "cases": [
+        "cancel-retry",
+        "budget-attempts"
+      ]
+    },
+    {
+      "id": "G4",
+      "title": "终态事件缺 attempt、清单引用与三个独立判定字段",
+      "cases": [
+        "event-delivery"
+      ]
+    },
+    {
+      "id": "G5",
+      "title": "事件缺外部 event_id 与按编号漏投查询",
+      "cases": [
+        "event-delivery"
+      ]
+    },
+    {
+      "id": "G6",
+      "title": "终态与租约释放顺序未按一致顺序提交",
+      "cases": [
+        "termination-unconfirmed",
+        "cancel-retry"
+      ]
+    },
+    {
+      "id": "G7",
+      "title": "docs/contracts.md 对 ping/status/gpus/queue/submit/cancel/retry/pause/resume/directive/events/ack/report/budget 的描述漂移",
+      "cases": [
+        "idempotency",
+        "event-delivery",
+        "control-surface"
+      ]
+    },
+    {
+      "id": "G8",
+      "title": "适配器产物引用仍为绝对路径",
+      "cases": [
+        "artifact-integrity"
+      ]
+    },
+    {
+      "id": "G9",
+      "title": "worktree=false 且 workdir 为空时 candidate_changes 未被拒绝",
+      "cases": [
+        "worktree-isolation"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "E1-a1",
+      "kind": "acceptance",
+      "path": "cases/E1-a1.json",
+      "bytes": 23979,
+      "sha256": "e2c552164a5e3eaaccebc50347388f0428b50cbe02efdfe688eab5822a437e0f"
+    },
+    {
+      "case_id": "E1-a2",
+      "kind": "acceptance",
+      "path": "cases/E1-a2.json",
+      "bytes": 12005,
+      "sha256": "faa962f81511e6793590ac37f4e6f741dbcc1c72b46e12035bd33b95834eb4ac"
+    },
+    {
+      "case_id": "E2-a1",
+      "kind": "acceptance",
+      "path": "cases/E2-a1.json",
+      "bytes": 25363,
+      "sha256": "07a53c5b984b71b1e8336188f0ae9a4e7383254ec79ee7ddf0d388b5e07bace4"
+    },
+    {
+      "case_id": "summary-only",
+      "kind": "acceptance",
+      "path": "cases/summary-only.json",
+      "bytes": 12668,
+      "sha256": "ac6547bc70813461e7fab74db91a00a78c9aca2f5f6b90110f979f1e9f34e3f5"
+    },
+    {
+      "case_id": "execution-failed",
+      "kind": "acceptance",
+      "path": "cases/execution-failed.json",
+      "bytes": 12957,
+      "sha256": "9d84c9788cad1c4785875c038b526c887e877856d9de188966b2b0051cbc2c7f"
+    },
+    {
+      "case_id": "execution-cancelled",
+      "kind": "acceptance",
+      "path": "cases/execution-cancelled.json",
+      "bytes": 12990,
+      "sha256": "193b3e5affd3bd2d138d64c3c0e158c88eec356411c2d5fbc06be5c90fcc407f"
+    },
+    {
+      "case_id": "artifact-integrity",
+      "kind": "acceptance",
+      "path": "cases/artifact-integrity.json",
+      "bytes": 9227,
+      "sha256": "4263b03eb99cc3c963c71cb7723962bc874a8a6af89cbe55d713d9d5ba0dee09"
+    },
+    {
+      "case_id": "idempotency",
+      "kind": "idempotency",
+      "path": "cases/idempotency.json",
+      "bytes": 4711,
+      "sha256": "78da43d48de4440a857128cbabfdb83a8bebd17933f0bbc70c0e9da759c3e8f3"
+    },
+    {
+      "case_id": "worktree-isolation",
+      "kind": "worktree",
+      "path": "cases/worktree-isolation.json",
+      "bytes": 4931,
+      "sha256": "5cdf32bad2b3865c9c7fe060202d9222808db7c3aad86303d55c9e5d1091f798"
+    },
+    {
+      "case_id": "precheck-manual-trigger",
+      "kind": "precheck",
+      "path": "cases/precheck-manual-trigger.json",
+      "bytes": 3782,
+      "sha256": "629220c355361f13f6f7b8e7a1f9afff6b0aba9c07006a59aef8c6ac360a4a4d"
+    },
+    {
+      "case_id": "launch-race",
+      "kind": "lease_race",
+      "path": "cases/launch-race.json",
+      "bytes": 1168,
+      "sha256": "ee6e8342e2ff9b857e7f407a30c20f7f22e4cb15e835a6cd0db5aac6c4ec8595"
+    },
+    {
+      "case_id": "termination-unconfirmed",
+      "kind": "termination",
+      "path": "cases/termination-unconfirmed.json",
+      "bytes": 2453,
+      "sha256": "65335109cba4dccf7e0f9da924c6cbc937ed0e34bbc1b4167a23ea035799d5c5"
+    },
+    {
+      "case_id": "late-writeback",
+      "kind": "late_writeback",
+      "path": "cases/late-writeback.json",
+      "bytes": 1520,
+      "sha256": "1fd7d4aa90366c6d10fef84be65e6e326e6216c3337000affe95883221a28240"
+    },
+    {
+      "case_id": "event-delivery",
+      "kind": "events",
+      "path": "cases/event-delivery.json",
+      "bytes": 4118,
+      "sha256": "f963c44f48957712ec4931e882b60695785a5bee8892a40f7d8f19b812dd1bc9"
+    },
+    {
+      "case_id": "cancel-retry",
+      "kind": "cancel_retry",
+      "path": "cases/cancel-retry.json",
+      "bytes": 3469,
+      "sha256": "bb86b20f6b656aeef746008bea4f91a0423c06f290c2200c00d8dd5180be3ec9"
+    },
+    {
+      "case_id": "budget-attempts",
+      "kind": "budget",
+      "path": "cases/budget-attempts.json",
+      "bytes": 2580,
+      "sha256": "97d11fcf4d3d310ff45ae69a99b725d73f6834b0666b51719b20fc59a322b81f"
+    },
+    {
+      "case_id": "escalation",
+      "kind": "escalation",
+      "path": "cases/escalation.json",
+      "bytes": 1338,
+      "sha256": "64ea33fb49a8709ab17c5b6aec1578d95c1666c05911768057e44a0aa51ad8e5"
+    },
+    {
+      "case_id": "acceptance-gates",
+      "kind": "acceptance",
+      "path": "cases/acceptance-gates.json",
+      "bytes": 9240,
+      "sha256": "9c31a72375164fa27f031a1337771821f2d7f85c379dc18870018aeac8574643"
+    },
+    {
+      "case_id": "control-surface",
+      "kind": "control",
+      "path": "cases/control-surface.json",
+      "bytes": 21652,
+      "sha256": "b51edc7ddb5ebf094784729e7a07c69960ee7a5006a0f68a4b2fc549cf35215f"
+    },
+    {
+      "case_id": "feedback-loop",
+      "kind": "feedback",
+      "path": "cases/feedback-loop.json",
+      "bytes": 20237,
+      "sha256": "f54383f00e74fcc3fec8713af9a75a0c0405c446d8541638432bbca89d22c449"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "case_id": "late-writeback",
+  "title": "attempt 不匹配的迟到回写被拒绝，不能翻转当前尝试的终态",
+  "kind": "late_writeback",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 late-writeback",
+  "contract_gaps": [],
+  "input": {
+    "experiment_id": "E4",
+    "current_attempt": 2,
+    "initial_state": "running",
+    "writebacks": [
+      {
+        "writeback_id": "W1",
+        "experiment_id": "E4",
+        "attempt": 1,
+        "state": "succeeded"
+      },
+      {
+        "writeback_id": "W2",
+        "experiment_id": "E4",
+        "attempt": 2,
+        "state": "failed"
+      },
+      {
+        "writeback_id": "W3",
+        "experiment_id": "E4",
+        "attempt": 1,
+        "state": "succeeded"
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "writeback_id": "W1",
+        "outcome": "rejected",
+        "code": "attempt_mismatch",
+        "state": "running",
+        "attempt": 2
+      },
+      {
+        "writeback_id": "W2",
+        "outcome": "accepted",
+        "state": "failed",
+        "attempt": 2
+      },
+      {
+        "writeback_id": "W3",
+        "outcome": "rejected",
+        "code": "attempt_mismatch",
+        "state": "failed",
+        "attempt": 2
+      }
+    ],
+    "final_state": "failed",
+    "final_attempt": 2,
+    "accepted": [
+      "W2"
+    ],
+    "rejected": [
+      "W1",
+      "W3"
+    ]
+  },
+  "notes": "旧 attempt 的成功回写不能覆盖 attempt 2 的失败终态。"
+}

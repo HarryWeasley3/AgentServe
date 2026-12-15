@@ -1,0 +1,182 @@
+{
+  "case_id": "idempotency",
+  "title": "幂等提交：同键同参去重，同键异参拒绝",
+  "kind": "idempotency",
+  "source": "AgentServe 实验服务契约 v0.1，离线样例 idempotency",
+  "contract_gaps": [
+    "G1",
+    "G7"
+  ],
+  "input": {
+    "requests": [
+      {
+        "request_id": "r1",
+        "idempotency_key": "E1-a1",
+        "params": {
+          "project": "agentserve",
+          "hypothesis": "radix baseline replay",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench",
+            "--profile",
+            "radix"
+          ],
+          "gpus_required": 1,
+          "max_runtime_s": 1800,
+          "priority": 100,
+          "max_retries": 1,
+          "min_memory_mb": 0,
+          "worktree": true,
+          "acceptance": {
+            "metric": "ttft_p50_ms",
+            "direction": "lower_better",
+            "required_checks": [
+              "bench_ok",
+              "errors_zero",
+              "token_step_within_1",
+              "cleanup_released",
+              "process_group_stopped"
+            ]
+          },
+          "idempotency_key": "E1-a1"
+        }
+      },
+      {
+        "request_id": "r2",
+        "idempotency_key": "E1-a1",
+        "params": {
+          "project": "agentserve",
+          "hypothesis": "radix baseline replay",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench",
+            "--profile",
+            "radix"
+          ],
+          "gpus_required": 1,
+          "max_runtime_s": 1800,
+          "priority": 100,
+          "max_retries": 1,
+          "min_memory_mb": 0,
+          "worktree": true,
+          "acceptance": {
+            "metric": "ttft_p50_ms",
+            "direction": "lower_better",
+            "required_checks": [
+              "bench_ok",
+              "errors_zero",
+              "token_step_within_1",
+              "cleanup_released",
+              "process_group_stopped"
+            ]
+          },
+          "idempotency_key": "E1-a1"
+        }
+      },
+      {
+        "request_id": "r3",
+        "idempotency_key": "E1-a1",
+        "params": {
+          "project": "agentserve",
+          "hypothesis": "radix baseline replay",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench",
+            "--profile",
+            "radix"
+          ],
+          "gpus_required": 2,
+          "max_runtime_s": 1800,
+          "priority": 100,
+          "max_retries": 1,
+          "min_memory_mb": 0,
+          "worktree": true,
+          "acceptance": {
+            "metric": "ttft_p50_ms",
+            "direction": "lower_better",
+            "required_checks": [
+              "bench_ok",
+              "errors_zero",
+              "token_step_within_1",
+              "cleanup_released",
+              "process_group_stopped"
+            ]
+          },
+          "idempotency_key": "E1-a1"
+        }
+      },
+      {
+        "request_id": "r4",
+        "idempotency_key": "E2-a1",
+        "params": {
+          "project": "agentserve",
+          "hypothesis": "naive baseline replay",
+          "command": [
+            "python",
+            "-m",
+            "agentserve.bench",
+            "--profile",
+            "radix"
+          ],
+          "gpus_required": 1,
+          "max_runtime_s": 1800,
+          "priority": 100,
+          "max_retries": 1,
+          "min_memory_mb": 0,
+          "worktree": true,
+          "acceptance": {
+            "metric": "ttft_p50_ms",
+            "direction": "lower_better",
+            "required_checks": [
+              "bench_ok",
+              "errors_zero",
+              "token_step_within_1",
+              "cleanup_released",
+              "process_group_stopped"
+            ]
+          },
+          "idempotency_key": "E2-a1"
+        }
+      }
+    ]
+  },
+  "manifest": {
+    "files": []
+  },
+  "expected": {
+    "results": [
+      {
+        "request_id": "r1",
+        "outcome": "created",
+        "experiment_id": "X1",
+        "state": "queued"
+      },
+      {
+        "request_id": "r2",
+        "outcome": "deduplicated",
+        "experiment_id": "X1",
+        "deduplicated": true
+      },
+      {
+        "request_id": "r3",
+        "outcome": "rejected",
+        "code": "conflict",
+        "reason": "idempotency_key_conflict",
+        "conflict_fields": [
+          "gpus_required"
+        ]
+      },
+      {
+        "request_id": "r4",
+        "outcome": "created",
+        "experiment_id": "X2",
+        "state": "queued"
+      }
+    ],
+    "experiment_count": 2
+  },
+  "notes": "结果轮确认：按项目与幂等键去重，异参必须拒绝。现有实现只查键不比较参数，缺口记作 G1。"
+}

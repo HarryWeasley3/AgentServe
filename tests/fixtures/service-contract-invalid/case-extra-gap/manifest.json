@@ -1,0 +1,36 @@
+{
+  "contract": "experiment-service-v0.1",
+  "cases": [
+    {
+      "case_id": "fixture-case",
+      "kind": "escalation",
+      "path": "cases/fixture-case.json",
+      "bytes": 424,
+      "sha256": "72c1ad02c71d6e537aa04f61d8a2972675ae33b437e762683c3b18af51e463b4"
+    },
+    {
+      "case_id": "other-case",
+      "kind": "escalation",
+      "path": "cases/other-case.json",
+      "bytes": 422,
+      "sha256": "69fa002c245f89b8748608ec6f9e772f6c83e9f545341ca946b281d9433897a0"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G1",
+      "title": "fixture gap one",
+      "cases": [
+        "fixture-case",
+        "other-case"
+      ]
+    },
+    {
+      "id": "G2",
+      "title": "fixture gap two",
+      "cases": [
+        "other-case"
+      ]
+    }
+  ]
+}
