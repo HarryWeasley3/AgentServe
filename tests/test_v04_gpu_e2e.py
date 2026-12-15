@@ -1363,33 +1363,37 @@ class TestGpuVisibility(unittest.TestCase):
 class TestSignalAndCleanupSafety(unittest.TestCase):
     UUID = "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004"
 
+    def _driver(self, tmp):
+        out = Path(tmp) / "out"
+        out.mkdir()
+        driver = object.__new__(e2e.Driver)
+        driver.out = out
+        driver.uuid = self.UUID
+        driver.host = "127.0.0.1"
+        driver.port = 1919
+        driver.model_path = "model"
+        driver.server_script = "server.py"
+        driver.repo_root = Path(tmp)
+        driver.client_dir = None
+        driver.args = mock.Mock(head_delay_ms=30, midstream_delay_ms=60,
+                                startup_timeout=1.0)
+        item = {"topology": "shared", "long_inputs": 0,
+                "pattern": "negative_control", "repeat": 0, "order_index": 0}
+        prompts = {
+            "target": {"messages": [{"role": "user", "content": "x"}],
+                       "max_tokens": 12, "key": "abc", "input_len": 10},
+            "long": {"messages": [{"role": "user", "content": "y"}],
+                     "max_tokens": 1, "key": "def", "input_len": 3000},
+        }
+        return driver, item, prompts, out
+
     def test_signal_handler_raises_keyboard_interrupt(self):
         with self.assertRaises(KeyboardInterrupt):
             e2e._raise_on_signal(e2e.signal.SIGTERM, None)
 
     def test_keyboard_interrupt_during_run_cleans_group_and_writes_evidence(self):
         with WorkspaceTempDir() as tmp:
-            out = Path(tmp) / "out"
-            out.mkdir()
-            driver = object.__new__(e2e.Driver)
-            driver.out = out
-            driver.uuid = self.UUID
-            driver.host = "127.0.0.1"
-            driver.port = 1919
-            driver.model_path = "model"
-            driver.server_script = "server.py"
-            driver.repo_root = Path(tmp)
-            driver.client_dir = None
-            driver.args = mock.Mock(head_delay_ms=30, midstream_delay_ms=60,
-                                    startup_timeout=1.0)
-            item = {"topology": "shared", "long_inputs": 0,
-                    "pattern": "negative_control", "repeat": 0, "order_index": 0}
-            prompts = {
-                "target": {"messages": [{"role": "user", "content": "x"}],
-                           "max_tokens": 12, "key": "abc", "input_len": 10},
-                "long": {"messages": [{"role": "user", "content": "y"}],
-                         "max_tokens": 1, "key": "def", "input_len": 3000},
-            }
+            driver, item, prompts, out = self._driver(tmp)
             proc = FakeProc(poll_value=None, pid=555)
             cleanup = {"pid": 555, "pgid": 555, "group_empty": True, "forced": False}
             with (
@@ -1423,6 +1427,50 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
             self.assertTrue((run_dir / "cleanup.json").exists())
             cleanup_json = json.loads((run_dir / "cleanup.json").read_text(encoding="utf-8"))
             self.assertTrue(cleanup_json["released"])
+
+    def test_monitor_join_error_does_not_skip_process_group_cleanup(self):
+        class BadJoinThread:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def start(self):
+                pass
+
+            def join(self, timeout=None):
+                raise RuntimeError("cannot join thread before it is started")
+
+        with WorkspaceTempDir() as tmp:
+            driver, item, prompts, out = self._driver(tmp)
+            proc = FakeProc(poll_value=None, pid=555)
+            cleanup = {"pid": 555, "pgid": 555, "group_empty": True, "forced": False}
+            with (
+                mock.patch.object(e2e, "collect_gpu_state",
+                                  return_value={"verdict": {"ok": True}}),
+                mock.patch.object(e2e, "check_gpu_visibility",
+                                  return_value={"ok": True, "errors": []}),
+                mock.patch.object(e2e, "check_port_free",
+                                  return_value={"free": True, "reason": ""}),
+                mock.patch.object(e2e, "build_server_command",
+                                  return_value=["python", "server.py"]),
+                mock.patch.object(e2e.subprocess, "Popen", return_value=proc),
+                mock.patch.object(e2e.threading, "Thread",
+                                  return_value=BadJoinThread()),
+                mock.patch.object(e2e, "wait_http_ready",
+                                  side_effect=RuntimeError("request failure")),
+                mock.patch.object(e2e, "stop_process_group",
+                                  return_value=dict(cleanup)) as stop,
+                mock.patch.object(e2e, "_sample_gpu",
+                                  return_value=({"used_mib": 0}, [])),
+                mock.patch.object(e2e, "process_group_pids", return_value=set()),
+                mock.patch.object(e2e.Driver, "validate_run",
+                                  return_value={"ok": True, "errors": [], "checks": []}),
+            ):
+                result = driver.run_one(item, prompts, 0)
+            stop.assert_called_once()
+            run_dir = out / "00_shared_0_negative_control_r0"
+            cleanup_json = json.loads((run_dir / "cleanup.json").read_text(encoding="utf-8"))
+            self.assertIn("monitor_cleanup_error", cleanup_json)
+            self.assertTrue(result["validation"]["cleanup_released"])
 
 
 class TestStopPolicy(unittest.TestCase):

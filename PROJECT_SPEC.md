@@ -31,7 +31,7 @@
 
 Windows 工位负责唯一源码开发、Git 版本管理、CPU 测试和实验分析；已发布的代码通过 GitHub 公开仓库保存，Ubuntu 实验机只拉取并执行指定提交。实验机为 Ubuntu 22.04.4，内核 6.8.0-59-generic，配 4 张 RTX 4090 24GB，驱动 550.144.03，`nvidia-smi` 报告 CUDA 12.4；系统在 `/usr/local/cuda-12.4` 与 `/usr/local/cuda-12.6` 提供 CUDA 工具链，个人目录有 uv 0.9.30 和 Python 3.10.12，普通用户无 sudo 权限。V0.1 在个人目录 `~/projects/AgentServe` 内使用独立虚拟环境 `.venv-v01`，不修改系统 Python、CUDA 与驱动。
 
-实验机无法解析 `huggingface.co`，但可以访问 PyPI、GitHub、hf-mirror.com 与 ModelScope，因此模型权重通过镜像下载到个人缓存目录，并固定 Qwen/Qwen3-0.6B 修订 `c1899de289a04d12100db370d81485cdf75e47ca` 与权重 SHA256。GPU 使用前必须取得用户明确的单卡授权，实验命令显式设置 `CUDA_VISIBLE_DEVICES` 为获授权显卡的 UUID，结束后确认显存释放。驱动 CUDA 版本低于上游 Dockerfile 使用的 12.8，推理栈版本组合需在本机实测确认，最终依赖清单随实验结果一并记录。
+实验机无法解析 `huggingface.co`，但可以访问 PyPI、GitHub、hf-mirror.com 与 ModelScope，因此模型权重通过镜像下载到个人缓存目录，并固定 Qwen/Qwen3-0.6B 修订 `c1899de289a04d12100db370d81485cdf75e47ca` 与权重 SHA256。单卡 GPU 使用适用 [AGENTS.md](AGENTS.md) 第 14 节用户长期授权，实验命令显式设置 `CUDA_VISIBLE_DEVICES` 为本次选定空闲卡的 UUID，结束后确认显存释放。驱动 CUDA 版本低于上游 Dockerfile 使用的 12.8，推理栈版本组合需在本机实测确认，最终依赖清单随实验结果一并记录。
 
 2026-12-14 确定 V0.1 推理环境使用 CPython 3.12.x，与固定版 Mini-SGLang README 的示例及 Dockerfile 的默认版本一致。上游最低要求为 Python 3.10。系统 Python 3.10.12 可继续用于 CPU 验收和启动脚本。推理环境缺少 3.12 时先单独准备解释器，再安装依赖，禁止自动降级。每次验收记录实际补丁版本。
 

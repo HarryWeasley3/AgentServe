@@ -1698,12 +1698,20 @@ class Driver:
                 except Exception:
                     pass
             try:
+                monitor_error: str | None = None
                 if stop_monitor is not None:
                     stop_monitor.set()
-                if monitor is not None:
-                    monitor.join(timeout=5.0)
+                # 先清理服务进程组，再收尾监控线程：即使 Monitor 线程从未成功
+                # start 或 join 抛 RuntimeError，也不能跳过 GPU 进程清理。
                 if proc is not None:
                     cleanup = stop_process_group(proc, pgid=pgid)
+                if monitor is not None:
+                    try:
+                        monitor.join(timeout=5.0)
+                    except BaseException as exc:
+                        monitor_error = f"{type(exc).__name__}: {exc}"
+                if cleanup is not None and monitor_error:
+                    cleanup["monitor_cleanup_error"] = monitor_error
                 if log_handle is not None:
                     try:
                         log_handle.close()
