@@ -69,9 +69,9 @@ def skip_decision(
         for req in reqs
     ):
         return False, False
+    if not supports_hidden_only:
+        return False, False
     if mode == MODE_SKIP_OUTPUT:
-        if not supports_hidden_only:
-            return False, False
         return True, True
     return True, False
 
@@ -120,6 +120,13 @@ def install() -> Any:
 
             # Preserve the exact state transition used by the original engine:
             # cached_len <- device_len, then device_len <- device_len + 1.
+            # The scheduler stream must not release/reuse this batch's
+            # metadata tensors while the engine stream is still reading them.
+            # Record a GPU-only completion event; `_process_last_data` makes
+            # the scheduler stream wait on it without blocking the CPU.
+            done_event = torch.cuda.Event()
+            done_event.record(self.stream)
+            batch.p1_done_event = done_event
             for req in batch.reqs:
                 req.complete_one()
             return None
@@ -164,6 +171,10 @@ def install() -> Any:
                 # Mirrors the original loop for an all-ChunkedReq batch: no
                 # detokenize replies, no cache insert/free, and finished_reqs is
                 # reset to the empty set for the next overlap iteration.
+                done_event = getattr(batch, "p1_done_event", None)
+                if done_event is None:
+                    raise RuntimeError("P1 skipped batch has no completion event")
+                self.stream.wait_event(done_event)
                 self.finished_reqs = set()
                 self.send_result([])
                 return None

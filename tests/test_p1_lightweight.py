@@ -57,7 +57,10 @@ class TestP1Policy(unittest.TestCase):
     def test_only_greedy_pure_chunked_batches_are_eligible(self):
         self.assertEqual(p1_lightweight.skip_decision(
             FakeBatch([FakeReq()]), "skip_sampling",
-            supports_hidden_only=False, is_chunked=is_chunked), (True, False))
+            supports_hidden_only=True, is_chunked=is_chunked), (True, False))
+        self.assertEqual(p1_lightweight.skip_decision(
+            FakeBatch([FakeReq()]), "skip_sampling",
+            supports_hidden_only=False, is_chunked=is_chunked), (False, False))
         self.assertEqual(p1_lightweight.skip_decision(
             FakeBatch([FakeReq()]), "skip_output",
             supports_hidden_only=True, is_chunked=is_chunked), (True, True))
