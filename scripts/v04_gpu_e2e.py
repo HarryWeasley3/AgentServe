@@ -21,6 +21,12 @@ detokenizer 与 tokenizer 由同一个 worker 进程串行处理，约 3000 toke
 `json.dumps` 序列化与 HTTP 连接之前）。不同进程的 `perf_counter()` 原点不同，
 不得相减；跨端只通过客户端解析的 SSE `id=cmpl-<uid>` 与服务端事件里的 uid /
 request key 配对，或在同一驱动进程内用请求发出时刻与 chunk 到达时刻比较。
+
+根因诊断（B/C）使用同一驱动：
+    --patterns tokenize_only,prefill_only,midstream --only-long-inputs both
+    --target-token-trigger 3
+负对照组作为 A；B 走真实 worker encode 但不进入 scheduler；C 注入与 D 相同的
+预分词 token ID；D 使用完整 HTTP 请求路径。
 """
 
 from __future__ import annotations
@@ -86,9 +92,59 @@ CONFIG_DEVIATION = {
 }
 WARMUP_COUNT = 2
 WARMUP_MAX_TOKENS = 4
-PATTERN_NAMES = ("midstream", "head")
+PATTERN_NAMES = ("midstream", "head", "tokenize_only", "prefill_only")
 OVERLAP_SCHEDULING_DEFAULT = True
 PRE_REQUEST_WAIT_S = 0.15
+STALL_THRESHOLDS_MS = (10.0, 15.0, 20.0)
+PRIMARY_STALL_THRESHOLD_MS = 15.0
+
+
+def target_token_trigger_count(args: Any) -> int:
+    value = getattr(args, "target_token_trigger", 0)
+    return value if isinstance(value, int) else 0
+
+
+def content_stall_metrics(target_row: dict[str, Any]) -> dict[str, Any]:
+    """Compute per-threshold stream stalls on delivered content chunks.
+
+    The full visible sequence is retained; a missing final client ack is not
+    reconstructed or truncated. Thresholds are pre-registered and reported
+    together, with 15 ms as the primary threshold.
+    """
+    content = [
+        event for event in target_row.get("chunks", [])
+        if event.get("kind") == "chunk" and event.get("has_content")
+    ]
+    times = [float(event.get("t_ms", 0.0)) for event in content]
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    by_threshold: dict[str, Any] = {}
+    for threshold in STALL_THRESHOLDS_MS:
+        stalls = [
+            {
+                "after_content_index": index,
+                "start_ms": times[index],
+                "end_ms": times[index + 1],
+                "gap_ms": gap,
+                "excess_ms": gap - threshold,
+            }
+            for index, gap in enumerate(gaps)
+            if gap > threshold
+        ]
+        by_threshold[f"{threshold:g}"] = {
+            "threshold_ms": threshold,
+            "count": len(stalls),
+            "excess_ms": sum(stall["excess_ms"] for stall in stalls),
+            "max_ms": max((stall["gap_ms"] for stall in stalls), default=None),
+            "stalls": stalls,
+        }
+    return {
+        "content_chunks": len(content),
+        "content_times_ms": times,
+        "content_gaps_ms": gaps,
+        "thresholds_ms": list(STALL_THRESHOLDS_MS),
+        "primary_threshold_ms": PRIMARY_STALL_THRESHOLD_MS,
+        "by_threshold": by_threshold,
+    }
 SIGNAL_NAMES = tuple(
     sig for sig in (
         getattr(signal, "SIGINT", None),
@@ -1109,6 +1165,201 @@ def chat_request(host: str, port: int, model: str, messages: list[dict[str, str]
     return row
 
 
+def tokenize_only_request(host: str, port: int, messages: list[dict[str, str]],
+                          max_tokens: int, timeout_s: float = 120.0) -> dict[str, Any]:
+    """Ask the serving tokenizer worker to encode, without entering the scheduler."""
+    c0_perf = time.perf_counter()
+    c0_unix = time.time()
+    payload = {
+        "messages": messages,
+        "max_tokens": int(max_tokens),
+        "temperature": 0.0,
+        "top_k": 1,
+        "top_p": 1.0,
+        "ignore_eos": True,
+    }
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    row: dict[str, Any] = {
+        "request_kind": "chat",
+        "max_tokens": int(max_tokens),
+        "diagnostic_mode": "tokenize_only",
+        "c0_perf": c0_perf,
+        "c0_unix": c0_unix,
+        "c0_monotonic": time.monotonic(),
+        "serialize_ms": 0.0,
+        "payload_sha256": hashlib.sha256(body).hexdigest()[:16],
+        "uid": None,
+        "http_status": None,
+        "error": None,
+        "done": False,
+        "ntokens": 0,
+        "ack_chunks": 0,
+        "content_chunks": 0,
+        "content_tokens": 0,
+        "content_chars": 0,
+        "sse_events": 0,
+        "parse_errors": 0,
+        "finish_chunks": 0,
+        "finish_reasons": [],
+        "e2e_ms": None,
+        "encoded_length": None,
+    }
+    connection = http.client.HTTPConnection(host, port, timeout=timeout_s)
+    try:
+        t0 = time.perf_counter()
+        connection.request("POST", "/v04/tokenize-only", body,
+                           {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        row["http_status"] = response.status
+        raw = response.read()
+        if response.status != 200:
+            raise RuntimeError(f"HTTP {response.status}: {raw.decode('utf-8', 'replace')[:4000]}")
+        data = json.loads(raw.decode("utf-8"))
+        row["uid"] = data.get("uid")
+        row["encoded_length"] = data.get("length")
+        row["done"] = True
+        row["e2e_ms"] = (time.perf_counter() - t0) * 1000.0
+    except Exception as exc:
+        row["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+    return row
+
+
+def pretokenized_chat_request(host: str, port: int, model: str, input_ids: list[int],
+                              max_tokens: int, timeout_s: float = 120.0) -> dict[str, Any]:
+    """Stream a chat request whose token IDs were produced before the timer."""
+    c0_perf = time.perf_counter()
+    c0_unix = time.time()
+    c0_monotonic = time.monotonic()
+    payload = {
+        "model": model,
+        "input_ids": [int(token_id) for token_id in input_ids],
+        "max_tokens": int(max_tokens),
+        "temperature": 0.0,
+        "top_k": 1,
+        "top_p": 1.0,
+        "ignore_eos": True,
+        "stream": True,
+    }
+    t0 = time.perf_counter()
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    serialize_ms = (time.perf_counter() - t0) * 1000.0
+    row: dict[str, Any] = {
+        "request_kind": "chat",
+        "model": model,
+        "max_tokens": int(max_tokens),
+        "diagnostic_mode": "prefill_only",
+        "payload_sha256": hashlib.sha256(body).hexdigest()[:16],
+        "c0_perf": c0_perf,
+        "c0_unix": c0_unix,
+        "c0_monotonic": c0_monotonic,
+        "serialize_ms": serialize_ms,
+        "first_chunk_ms": None,
+        "c1_ms": None,
+        "first_content_ms": None,
+        "e2e_ms": None,
+        "tpot_ms": None,
+        "ntokens": 0,
+        "error": None,
+    }
+    parser = SSEParser(c0_perf)
+    connection = http.client.HTTPConnection(host, port, timeout=timeout_s)
+    try:
+        t_conn = time.perf_counter()
+        connection.connect()
+        row["connect_ms"] = (time.perf_counter() - t_conn) * 1000.0
+        t_send = time.perf_counter()
+        connection.request("POST", "/v04/pretokenized", body,
+                           {"Content-Type": "application/json",
+                            "Accept": "text/event-stream"})
+        row["send_ms"] = (time.perf_counter() - t_send) * 1000.0
+        response = connection.getresponse()
+        row["http_status"] = response.status
+        if response.status != 200:
+            error_body = response.read(4000).decode("utf-8", "replace")
+            raise RuntimeError(f"HTTP {response.status}: {error_body}")
+        while True:
+            chunk = response.read1(65536)
+            now = time.perf_counter()
+            if not chunk:
+                break
+            parser.feed(chunk, now)
+            if parser.done:
+                break
+    except Exception as exc:
+        row["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+    row.update(parser.result())
+    row["request_kind"] = "chat"
+    row["c0_perf"] = c0_perf
+    row["c0_unix"] = c0_unix
+    row["c0_monotonic"] = c0_monotonic
+    row["serialize_ms"] = serialize_ms
+    row["payload_sha256"] = hashlib.sha256(body).hexdigest()[:16]
+    row["model"] = model
+    row["max_tokens"] = int(max_tokens)
+    if row.get("uid") is None:
+        row["uid"] = parser.uid
+    row["steps_delta"] = int(row["ntokens"]) - int(max_tokens)
+    return row
+
+
+def wait_for_target_token_event(scheduler_path: Path, target_key: str,
+                                trigger_tokens: int, timeout_s: float = 30.0) -> dict[str, Any]:
+    """Tail scheduler events until the target has emitted k scheduler tokens."""
+    if trigger_tokens < 1:
+        raise ValueError("trigger_tokens 必须 >= 1")
+    deadline = time.perf_counter() + timeout_s
+    position = 0
+    target_uid: int | None = None
+    seen = 0
+    while time.perf_counter() < deadline:
+        if scheduler_path.exists():
+            with scheduler_path.open("rb") as handle:
+                handle.seek(position)
+                data = handle.read()
+            consumed = 0
+            for raw in data.splitlines(keepends=True):
+                if not raw.endswith(b"\n"):
+                    break
+                consumed += len(raw)
+                try:
+                    event = json.loads(raw.decode("utf-8"))
+                except Exception:
+                    continue
+                if (target_uid is None and event.get("e") == "arrive"
+                        and event.get("key") == target_key):
+                    target_uid = int(event.get("uid"))
+                elif (target_uid is not None and event.get("e") == "token"
+                      and int(event.get("uid", -1)) == target_uid):
+                    seen += 1
+                    if seen >= trigger_tokens:
+                        return {
+                            "ok": True,
+                            "target_uid": target_uid,
+                            "token_count": seen,
+                            "trigger_perf": time.perf_counter(),
+                            "trigger_event_t": event.get("t"),
+                        }
+            position += consumed
+        time.sleep(0.002)
+    return {
+        "ok": False,
+        "target_uid": target_uid,
+        "token_count": seen,
+        "trigger_perf": None,
+        "error": f"timeout waiting for {trigger_tokens} target tokens",
+    }
+
+
 def scheduled_chat(host: str, port: int, model: str, messages: list[dict[str, str]],
                    max_tokens: int, base_perf: float, offset_ms: float,
                    barrier: threading.Barrier, out: dict[str, Any], slot: str,
@@ -1485,7 +1736,9 @@ class Driver:
             "gpu_visibility_policy": GPU_VISIBILITY_POLICY,
             "warmup_spec": warmup_spec,
             "allocation": {
-                "target": {"offset_ms": 0.0 if pattern in ("negative_control", "midstream") else float(self.args.head_delay_ms)},
+                "target": {"offset_ms": 0.0 if pattern in ("negative_control", "midstream",
+                                                           "tokenize_only", "prefill_only")
+                           else float(self.args.head_delay_ms)},
                 "long": {"offset_ms": float(self.args.midstream_delay_ms) if pattern == "midstream" else 0.0},
             },
             "request_scheduling": {
@@ -1494,7 +1747,17 @@ class Driver:
                 "long_thread": pattern != "negative_control",
                 "sham_long_thread": pattern == "negative_control",
                 "sham_long_offset_ms": (float(self.args.midstream_delay_ms)
-                                        if pattern == "negative_control" else None),
+                                        if pattern == "negative_control"
+                                        and target_token_trigger_count(self.args) == 0 else None),
+                "target_token_trigger": target_token_trigger_count(self.args),
+                "trigger_mode": ("target_token"
+                                 if target_token_trigger_count(self.args) > 0
+                                 and (pattern == "negative_control"
+                                      or pattern in ("midstream", "tokenize_only", "prefill_only"))
+                                 else "wall_clock"),
+                "long_action": ("tokenize_only" if pattern == "tokenize_only"
+                                else "prefill_only" if pattern == "prefill_only"
+                                else "chat" if pattern == "midstream" else None),
             },
             "prompts": self.write_prompt_spec(prompts),
             "started_unix": time.time(),
@@ -1612,15 +1875,135 @@ class Driver:
             if pattern == "negative_control":
                 base = time.perf_counter() + PRE_REQUEST_WAIT_S
                 target_off = float(spec["allocation"]["target"]["offset_ms"])
-                row = run_negative_control_request(
-                    self.host, self.port, self.model_path,
-                    target["messages"], target["max_tokens"],
-                    base, target_off, float(self.args.midstream_delay_ms),
-                )
+                trigger_after = target_token_trigger_count(self.args)
+                if trigger_after > 0:
+                    results: dict[str, Any] = {}
+                    target_thread = threading.Thread(
+                        target=scheduled_chat,
+                        args=(self.host, self.port, self.model_path,
+                              target["messages"], target["max_tokens"],
+                              base, target_off, threading.Barrier(1),
+                              results, "target"),
+                    )
+
+                    def sham_trigger() -> None:
+                        results["trigger"] = wait_for_target_token_event(
+                            run_dir / "scheduler.jsonl", target["key"], trigger_after,
+                        )
+
+                    trigger_thread = threading.Thread(target=sham_trigger)
+                    trigger_thread.start()
+                    target_thread.start()
+                    target_thread.join(timeout=150.0)
+                    trigger_thread.join(timeout=150.0)
+                    if not results.get("trigger", {}).get("ok"):
+                        raise RuntimeError(
+                            f"负对照目标 token 触发失败：{results.get('trigger')}")
+                    if "target" not in results:
+                        raise RuntimeError("负对照目标请求线程未完成")
+                    row = results["target"]
+                    row["trigger_observed"] = results["trigger"]
+                else:
+                    row = run_negative_control_request(
+                        self.host, self.port, self.model_path,
+                        target["messages"], target["max_tokens"],
+                        base, target_off, float(self.args.midstream_delay_ms),
+                    )
                 row["request_kind"] = "target"
                 row.update({"pattern": pattern, "long_inputs": 0,
                             "key": target["key"], "input_len": target["input_len"]})
+                if row.get("trigger_observed") and row.get("c0_perf") is not None:
+                    trigger_rel = (row["trigger_observed"]["trigger_perf"]
+                                   - row["c0_perf"]) * 1000.0
+                    row["trigger_observed_rel_ms"] = trigger_rel
+                    if row.get("e2e_ms") is not None:
+                        row["trigger_observed_before_target_end"] = (
+                            trigger_rel < float(row["e2e_ms"]))
                 rows.append(row)
+            elif (target_token_trigger_count(self.args) > 0
+                  and pattern in ("midstream", "tokenize_only", "prefill_only")):
+                base = time.perf_counter() + PRE_REQUEST_WAIT_S
+                results: dict[str, Any] = {}
+                target_off = float(spec["allocation"]["target"]["offset_ms"])
+                trigger_tokens = target_token_trigger_count(self.args)
+                target_thread = threading.Thread(
+                    target=scheduled_chat,
+                    args=(self.host, self.port, self.model_path,
+                          target["messages"], target["max_tokens"],
+                          base, target_off, threading.Barrier(1), results, "target"),
+                )
+
+                def trigger_worker() -> None:
+                    trig = wait_for_target_token_event(
+                        run_dir / "scheduler.jsonl", target["key"], trigger_tokens,
+                    )
+                    if not trig.get("ok"):
+                        results["trigger_error"] = trig
+                        return
+                    if pattern == "tokenize_only":
+                        row = tokenize_only_request(
+                            self.host, self.port, long_p["messages"], long_p["max_tokens"],
+                        )
+                    elif pattern == "prefill_only":
+                        row = pretokenized_chat_request(
+                            self.host, self.port, self.model_path,
+                            long_p["prompt_ids"], long_p["max_tokens"],
+                        )
+                    else:
+                        row = chat_request(
+                            self.host, self.port, self.model_path,
+                            long_p["messages"], long_p["max_tokens"],
+                        )
+                    row.update({
+                        "trigger_target_tokens": trig["token_count"],
+                        "trigger_target_uid": trig["target_uid"],
+                        "trigger_perf": trig["trigger_perf"],
+                        "trigger_event_t": trig.get("trigger_event_t"),
+                        "trigger_to_long_c0_ms": (
+                            (row.get("c0_perf") - trig["trigger_perf"]) * 1000.0
+                            if row.get("c0_perf") is not None else None),
+                    })
+                    results["long"] = row
+
+                trigger_thread = threading.Thread(target=trigger_worker)
+                trigger_thread.start()
+                target_thread.start()
+                target_thread.join(timeout=150.0)
+                trigger_thread.join(timeout=150.0)
+                if results.get("trigger_error"):
+                    raise RuntimeError(f"目标 token 触发失败：{results['trigger_error']}")
+                if "target" not in results or "long" not in results:
+                    raise RuntimeError(f"触发式请求线程未完成：{sorted(results)}")
+                target_row = results["target"]
+                long_row = results["long"]
+                target_row.update({"request_kind": "target", "pattern": pattern,
+                                   "long_inputs": 1, "key": target["key"],
+                                   "input_len": target["input_len"]})
+                long_row.update({"request_kind": "long_input", "pattern": pattern,
+                                 "long_inputs": 1, "key": long_p["key"],
+                                 "input_len": long_p["input_len"]})
+                c0 = target_row["c0_perf"]
+                long_c0_rel = (long_row["c0_perf"] - c0) * 1000.0
+                long_end_rel = (long_row["c0_perf"] + (long_row.get("e2e_ms") or 0.0) / 1000.0 - c0) * 1000.0
+                target_times = [e["t_ms"] for e in target_row["chunks"]
+                                if e["kind"] == "chunk" and e.get("finish_reason") is None]
+                gaps = []
+                for a, b in zip(target_times, target_times[1:]):
+                    gaps.append({"start_ms": a, "end_ms": b, "gap_ms": b - a,
+                                 "overlaps_long": a <= long_end_rel and b >= long_c0_rel})
+                target_row["long_c0_rel_ms"] = long_c0_rel
+                target_row["long_started_before_target_end"] = (
+                    target_row.get("e2e_ms") is not None
+                    and long_c0_rel < float(target_row["e2e_ms"]))
+                target_row["long_window_end_rel_ms"] = long_end_rel
+                target_row["long_window_overlap_ms"] = [long_c0_rel, long_end_rel]
+                target_row["gaps"] = gaps
+                overlaps = [g["gap_ms"] for g in gaps if g["overlaps_long"]]
+                target_row["max_gap_in_long_window_ms"] = max(overlaps) if overlaps else None
+                target_row["max_gap_ms"] = max((g["gap_ms"] for g in gaps), default=None)
+                long_row["target_c0_rel_ms"] = (target_row["c0_perf"] - long_row["c0_perf"]) * 1000.0
+                rows.append(target_row)
+                rows.append(long_row)
             else:
                 base = time.perf_counter() + PRE_REQUEST_WAIT_S
                 barrier = threading.Barrier(2)
@@ -1661,6 +2044,9 @@ class Driver:
                     gaps.append({"start_ms": a, "end_ms": b, "gap_ms": b - a,
                                  "overlaps_long": a <= long_end_rel and b >= long_c0_rel})
                 target_row["long_c0_rel_ms"] = long_c0_rel
+                target_row["long_started_before_target_end"] = (
+                    target_row.get("e2e_ms") is not None
+                    and long_c0_rel < float(target_row["e2e_ms"]))
                 target_row["long_window_end_rel_ms"] = long_end_rel
                 target_row["long_window_overlap_ms"] = [
                     long_c0_rel, long_end_rel]
@@ -1755,6 +2141,15 @@ class Driver:
                     except Exception:
                         pass
 
+        for row in rows:
+            if row.get("request_kind") == "target":
+                stall_metrics = content_stall_metrics(row)
+                row["content_stall_metrics"] = stall_metrics
+                for threshold, entry in stall_metrics["by_threshold"].items():
+                    suffix = f"{threshold}ms"
+                    row[f"stall_count_{suffix}"] = entry["count"]
+                    row[f"stall_excess_ms_{suffix}"] = entry["excess_ms"]
+                    row[f"stall_max_ms_{suffix}"] = entry["max_ms"]
         if failure is None:
             with (run_dir / "rows.jsonl").open("w", encoding="utf-8") as handle:
                 for row in rows:
@@ -1762,7 +2157,12 @@ class Driver:
 
         contamination_path = run_dir / "contamination.jsonl"
         contaminated = contamination_path.exists() and contamination_path.stat().st_size > 0
-        validation = self.validate_run(run_dir, rows, prompt_set=prompts, plan_item=item)
+        if pattern in ("tokenize_only", "prefill_only"):
+            validation = self.validate_root_cause_run(
+                run_dir, rows, prompt_set=prompts, plan_item=item)
+        else:
+            validation = self.validate_run(
+                run_dir, rows, prompt_set=prompts, plan_item=item)
         validation["contaminated"] = contaminated
         cleanup_released = bool(cleanup and cleanup.get("released"))
         validation["cleanup_released"] = cleanup_released
@@ -1787,6 +2187,180 @@ class Driver:
         if interrupted is not None:
             raise interrupted
         return run_result
+
+    def validate_root_cause_run(self, run_dir: Path, rows: list[dict[str, Any]],
+                                prompt_set: dict[str, Any],
+                                plan_item: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Diagnostic-stage validation for B/C; target and mode-specific evidence only."""
+        checks: list[dict[str, Any]] = []
+        errors: list[str] = []
+
+        def check(name: str, ok: bool, detail: Any = None) -> None:
+            checks.append({"name": name, "ok": bool(ok), "detail": detail})
+            if not ok:
+                errors.append(f"{name}: {detail}")
+
+        targets = [r for r in rows if r.get("request_kind") == "target"]
+        longs = [r for r in rows if r.get("request_kind") == "long_input"]
+        warmups = [r for r in rows if r.get("warmup")]
+        patterns = (plan_item or {}).get("pattern")
+        expected_long = patterns in ("tokenize_only", "prefill_only", "midstream", "head")
+        check("target_count", len(targets) == 1, len(targets))
+        check("long_count", len(longs) == (1 if expected_long else 0), len(longs))
+        check("warmup_count", len(warmups) == WARMUP_COUNT, len(warmups))
+
+        bad_json_lines = 0
+        missing_artifacts: list[str] = []
+        loaded: dict[str, list[dict[str, Any]]] = {}
+        for rel in ("rows.jsonl", "scheduler.jsonl", "api.jsonl"):
+            item = load_jsonl_strict(run_dir / rel)
+            bad_json_lines += item["bad_lines"]
+            if item["missing"]:
+                missing_artifacts.append(rel)
+            loaded[rel] = item["items"]
+        worker_dir = run_dir / "workers"
+        worker_events: list[dict[str, Any]] = []
+        worker_files = sorted(worker_dir.glob("*.jsonl")) if worker_dir.exists() else []
+        if not worker_files:
+            missing_artifacts.append("workers/*.jsonl")
+        for path in worker_files:
+            item = load_jsonl_strict(path)
+            bad_json_lines += item["bad_lines"]
+            worker_events.extend(item["items"])
+        check("bad_json_lines", bad_json_lines == 0, bad_json_lines)
+        check("missing_artifacts", not missing_artifacts, missing_artifacts)
+
+        scheduler_events = loaded["scheduler.jsonl"]
+        api_events = loaded["api.jsonl"]
+        tokens: dict[int, int] = {}
+        arrives: dict[int, list[dict[str, Any]]] = {}
+        for event in scheduler_events:
+            if event.get("e") == "arrive":
+                arrives.setdefault(int(event.get("uid", -1)), []).append(event)
+            elif event.get("e") == "token":
+                uid = int(event.get("uid", -1))
+                tokens[uid] = tokens.get(uid, 0) + 1
+        api_recv = {int(e.get("uid", -1)) for e in api_events if e.get("e") == "api_recv"}
+        api_stream = {int(e.get("uid", -1)) for e in api_events if e.get("e") == "api_stream_start"}
+        encode_uids = {
+            int(u) for event in worker_events if event.get("e") == "encode_start"
+            for u in event.get("uids", [])
+        }
+
+        target_uid: int | None = None
+        if len(targets) == 1:
+            target = targets[0]
+            uid = target.get("uid")
+            check("target_http", target.get("http_status") == 200, target.get("http_status"))
+            check("target_no_error", not target.get("error"), target.get("error"))
+            check("target_done", bool(target.get("done")), target.get("done"))
+            check("target_uid", isinstance(uid, int), uid)
+            check("target_key", target.get("key") == prompt_set["target"]["key"],
+                  {"observed": target.get("key"),
+                   "expected": prompt_set["target"]["key"]})
+            check("target_input_len",
+                  target.get("input_len") == prompt_set["target"]["input_len"],
+                  {"observed": target.get("input_len"),
+                   "expected": prompt_set["target"]["input_len"]})
+            check("target_finish",
+                  target.get("finish_reasons") == ["stop"]
+                  and target.get("finish_chunks") == 1,
+                  {"finish_reasons": target.get("finish_reasons"),
+                   "finish_chunks": target.get("finish_chunks")})
+            check("target_parse_errors", int(target.get("parse_errors", 0)) == 0,
+                  target.get("parse_errors"))
+            check("target_content_tokens_basis",
+                  target.get("content_tokens") == target.get("content_chunks"),
+                  {"content_tokens": target.get("content_tokens"),
+                   "content_chunks": target.get("content_chunks")})
+            if "sse_events" in target and "ack_chunks" in target:
+                check("target_sse_events",
+                      target.get("sse_events") ==
+                      int(target.get("ack_chunks", 0)) + int(target.get("finish_chunks", 0)),
+                      {"sse_events": target.get("sse_events"),
+                       "ack_chunks": target.get("ack_chunks"),
+                       "finish_chunks": target.get("finish_chunks")})
+            check("target_ntokens_range",
+                  8 <= int(target.get("ntokens") or 0) <= 16,
+                  {"ntokens": target.get("ntokens")})
+            if isinstance(uid, int):
+                target_uid = uid
+                check("target_arrive", len(arrives.get(uid, [])) == 1, arrives.get(uid, []))
+                check("target_token_events",
+                      tokens.get(uid, 0) == int(target.get("max_tokens") or 0),
+                      {"observed": tokens.get(uid, 0), "max_tokens": target.get("max_tokens")})
+                check("target_api", uid in api_recv and uid in api_stream,
+                      {"recv": uid in api_recv, "stream": uid in api_stream})
+                check("target_encode", uid in encode_uids, sorted(encode_uids))
+            check("target_steps_delta", target.get("steps_delta") in (0, -1),
+                  target.get("steps_delta"))
+
+        if len(longs) == 1 and expected_long:
+            long_row = longs[0]
+            uid = long_row.get("uid")
+            check("long_http", long_row.get("http_status") == 200, long_row.get("http_status"))
+            check("long_no_error", not long_row.get("error"), long_row.get("error"))
+            check("long_done", bool(long_row.get("done")), long_row.get("done"))
+            check("long_uid", isinstance(uid, int), uid)
+            check("long_uid_differs_from_target",
+                  isinstance(uid, int) and target_uid is not None and uid != target_uid,
+                  {"target_uid": target_uid, "long_uid": uid})
+            check("long_key", long_row.get("key") == prompt_set["long"]["key"],
+                  {"observed": long_row.get("key"), "expected": prompt_set["long"]["key"]})
+            check("long_input_len",
+                  long_row.get("input_len") == prompt_set["long"]["input_len"],
+                  {"observed": long_row.get("input_len"),
+                   "expected": prompt_set["long"]["input_len"]})
+            if isinstance(uid, int):
+                if patterns == "tokenize_only":
+                    check("long_tokenize_only_no_scheduler",
+                          not arrives.get(uid) and tokens.get(uid, 0) == 0,
+                          {"arrives": len(arrives.get(uid, [])),
+                           "tokens": tokens.get(uid, 0)})
+                    check("long_tokenize_only_encode", uid in encode_uids, sorted(encode_uids))
+                    check("long_tokenize_length",
+                          long_row.get("encoded_length") == prompt_set["long"]["input_len"],
+                          {"encoded": long_row.get("encoded_length"),
+                           "expected": prompt_set["long"]["input_len"]})
+                elif patterns == "prefill_only":
+                    long_arrives = arrives.get(uid, [])
+                    check("long_prefill_arrive", len(long_arrives) == 1, long_arrives)
+                    check("long_prefill_arrive_key",
+                          len(long_arrives) == 1
+                          and long_arrives[0].get("key") == prompt_set["long"]["key"],
+                          long_arrives[0].get("key") if long_arrives else None)
+                    check("long_prefill_arrive_input_len",
+                          len(long_arrives) == 1
+                          and int(long_arrives[0].get("input_len", -1))
+                          == prompt_set["long"]["input_len"],
+                          long_arrives[0].get("input_len") if long_arrives else None)
+                    check("long_prefill_tokens",
+                          tokens.get(uid, 0) == int(long_row.get("max_tokens") or 0),
+                          {"observed": tokens.get(uid, 0),
+                           "max_tokens": long_row.get("max_tokens")})
+                    check("long_prefill_api", uid in api_recv and uid in api_stream,
+                          {"recv": uid in api_recv, "stream": uid in api_stream})
+                    check("long_prefill_no_encode", uid not in encode_uids, sorted(encode_uids))
+                    check("long_prefill_finish",
+                          long_row.get("finish_reasons") == ["stop"]
+                          and long_row.get("finish_chunks") == 1,
+                          {"finish_reasons": long_row.get("finish_reasons"),
+                           "finish_chunks": long_row.get("finish_chunks")})
+                    check("long_prefill_parse_errors",
+                          int(long_row.get("parse_errors", 0)) == 0,
+                          long_row.get("parse_errors"))
+                    check("long_prefill_steps_delta",
+                          long_row.get("steps_delta") in (0, -1),
+                          long_row.get("steps_delta"))
+        return {
+            "ok": not errors,
+            "errors": errors,
+            "checks": checks,
+            "bad_json_lines": bad_json_lines,
+            "missing_artifacts": sorted(set(missing_artifacts)),
+            "scheduler_audit_total": 0,
+            "scheduler_audit_anomalies": [],
+        }
 
     def validate_run(self, run_dir: Path, rows: list[dict[str, Any]],
                      prompt_set: dict[str, Any],
@@ -2080,6 +2654,11 @@ class Driver:
             patterns = normalize_patterns(self.args.patterns.split(","))
         except ValueError as exc:
             raise SystemExit(f"参数错误：{exc}")
+        trigger_after = target_token_trigger_count(self.args)
+        if any(p in ("tokenize_only", "prefill_only") for p in patterns) and trigger_after < 1:
+            raise SystemExit("tokenize_only/prefill_only 诊断模式需要 --target-token-trigger >= 1")
+        if trigger_after > 0 and "head" in patterns:
+            raise SystemExit("--target-token-trigger 当前只支持 midstream/tokenize_only/prefill_only")
         groups, planned_items = build_execution_plan(repeats, only, patterns)
         plan_payload: dict[str, Any] = {
             "prompts": self.write_prompt_spec(prompts),
@@ -2103,6 +2682,9 @@ class Driver:
             },
             "arrival_offsets_ms": {"midstream_long_after_target": int(self.args.midstream_delay_ms),
                                    "head_target_after_long": int(self.args.head_delay_ms)},
+            "target_token_trigger": trigger_after,
+            "stall_thresholds_ms": list(STALL_THRESHOLDS_MS),
+            "primary_stall_threshold_ms": PRIMARY_STALL_THRESHOLD_MS,
         }
         write_json(self.out / "plan.json", plan_payload)
         results: list[dict[str, Any]] = []
@@ -2462,8 +3044,16 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
     for key, bucket in groups.items():
         valid = bucket["valid_runs"]
         metrics: dict[str, Any] = {}
-        for field in ("first_chunk_ms", "c1_ms", "first_content_ms", "e2e_ms", "tpot_ms",
-                      "max_gap_ms", "max_gap_in_long_window_ms"):
+        metric_fields = ["first_chunk_ms", "c1_ms", "first_content_ms", "e2e_ms", "tpot_ms",
+                         "max_gap_ms", "max_gap_in_long_window_ms"]
+        for threshold in STALL_THRESHOLDS_MS:
+            suffix = f"{threshold:g}ms"
+            metric_fields.extend([
+                f"stall_count_{suffix}",
+                f"stall_excess_ms_{suffix}",
+                f"stall_max_ms_{suffix}",
+            ])
+        for field in metric_fields:
             values = [r["target"].get(field) for r in valid
                       if r.get("target") and isinstance(r["target"].get(field), (int, float))]
             if values:
@@ -2645,8 +3235,9 @@ def render_summary_md(summary: dict[str, Any]) -> str:
     lines.append(f"- 时钟策略：{summary['clock_policy']}")
     lines.append("")
     lines.append("| 组 | 有效重复 | 失败 | first_chunk ms (中位) | first_content ms (中位) | "
-                 "E2E ms (中位) | TPOT ms (中位) | 长请求窗口内最大间隔 ms (中位) | 输出等价 |")
-    lines.append("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |")
+                 "E2E ms (中位) | TPOT ms (中位) | 长请求窗口内最大间隔 ms (中位) | "
+                 "15ms 卡顿次数 (中位) | 15ms 超出量 ms (中位) | 输出等价 |")
+    lines.append("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     for key, group in sorted(summary["groups"].items()):
         metrics = group["target_metrics"]
 
@@ -2658,6 +3249,7 @@ def render_summary_md(summary: dict[str, Any]) -> str:
             f"| {key} | {group['valid_count']} | {len(group['failed_runs'])} | "
             f"{med('first_chunk_ms')} | {med('first_content_ms')} | {med('e2e_ms')} | "
             f"{med('tpot_ms')} | {med('max_gap_in_long_window_ms')} | "
+            f"{med('stall_count_15ms')} | {med('stall_excess_ms_15ms')} | "
             f"{group['output_equivalence_ok']} |")
     lines.append("")
     if not summary["all_done"]:
@@ -2739,10 +3331,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--long-min-tokens", type=int, default=2850)
     run.add_argument("--long-max-tokens", type=int, default=3150)
     run.add_argument("--patterns", default="midstream,head", type=_pattern_arg,
-                     help="逗号分隔的干扰模式，只允许 midstream/head")
+                     help="逗号分隔的干扰模式，允许 midstream/head/tokenize_only/prefill_only")
     run.add_argument("--midstream-delay-ms", type=int, default=60)
     run.add_argument("--head-delay-ms", type=int, default=30)
     run.add_argument("--only-long-inputs", choices=("both", "0", "1"), default="both")
+    run.add_argument("--target-token-trigger", type=int, default=0,
+                     help="目标调度器第 k 个输出 token 事件触发长请求；0 表示沿用墙钟偏移")
     run.add_argument("--host", default=HOST)
     run.add_argument("--port", type=int, default=PORT)
     run.add_argument("--startup-timeout", type=float, default=240.0)

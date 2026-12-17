@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
 import shutil
 import socket
@@ -293,6 +294,27 @@ class TestServerTopology(unittest.TestCase):
         self.assertEqual(detok["frontend_addr"], args.zmq_frontend_addr)
         self.assertEqual(detok["local_bs"], 1)
         self.assertEqual(detok["create"], args.tokenizer_create_addr)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("minisgl") is not None
+        and importlib.util.find_spec("torch") is not None,
+        "server-only diagnostic message codec test",
+    )
+    def test_diagnostic_message_codecs_roundtrip(self):
+        diag = v04_server.diagnostic_support()
+        from minisgl.core import SamplingParams
+        from minisgl.message import BaseTokenizerMsg
+
+        cases = [
+            (diag.TokenizeOnlyMsg, {"text": "hello"}),
+            (diag.PretokenizedMsg, {"input_ids": [1, 2, 3]}),
+        ]
+        for cls, kwargs in cases:
+            message = cls(uid=7, sampling_params=SamplingParams(), **kwargs)
+            encoded = BaseTokenizerMsg.encoder(message)
+            decoded = BaseTokenizerMsg.decoder(encoded)
+            self.assertIsInstance(decoded, cls)
+            self.assertEqual(decoded.uid, 7)
 
     def test_multiple_tokenizers_have_distinct_ids(self):
         args = self.make_args(2)
@@ -884,6 +906,118 @@ class TestPlanRotation(unittest.TestCase):
                 "run", "--gpu", "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
                 "--model", "x", "--out", "y", "--patterns", "foo",
             ])
+
+    def test_diagnostic_patterns_are_known(self):
+        self.assertEqual(
+            e2e.normalize_patterns(("tokenize_only", "prefill_only", "midstream")),
+            ("tokenize_only", "prefill_only", "midstream"),
+        )
+        parser = e2e.build_parser()
+        args = parser.parse_args([
+            "run", "--gpu", "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+            "--model", "x", "--out", "y", "--patterns",
+            "tokenize_only,prefill_only,midstream", "--target-token-trigger", "3",
+        ])
+        self.assertEqual(args.target_token_trigger, 3)
+
+
+class TestRootCauseHelpers(unittest.TestCase):
+    def test_wait_for_target_token_event_ignores_warmup(self):
+        with WorkspaceTempDir() as tmp:
+            path = Path(tmp) / "scheduler.jsonl"
+            events = [
+                {"e": "arrive", "uid": 1, "key": "warmup", "input_len": 8},
+                {"e": "token", "uid": 1},
+                {"e": "token", "uid": 1},
+                {"e": "arrive", "uid": 2, "key": "target", "input_len": 29},
+                {"e": "token", "uid": 2},
+                {"e": "token", "uid": 2},
+                {"e": "token", "uid": 2},
+                {"e": "token", "uid": 2},
+            ]
+            path.write_text("\n".join(json.dumps(event) for event in events) + "\n",
+                            encoding="utf-8")
+            result = e2e.wait_for_target_token_event(
+                path, "target", 3, timeout_s=1.0)
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["target_uid"], 2)
+            self.assertEqual(result["token_count"], 3)
+
+    def test_content_stall_metrics_keep_full_visible_sequence(self):
+        row = {"chunks": [
+            {"kind": "chunk", "t_ms": 0.0, "has_content": False},
+            {"kind": "chunk", "t_ms": 5.0, "has_content": True},
+            {"kind": "chunk", "t_ms": 10.0, "has_content": True},
+            {"kind": "chunk", "t_ms": 31.0, "has_content": True},
+            {"kind": "chunk", "t_ms": 32.0, "finish_reason": "stop",
+             "has_content": False},
+        ]}
+        metrics = e2e.content_stall_metrics(row)
+        self.assertEqual(metrics["content_chunks"], 3)
+        self.assertEqual(metrics["content_gaps_ms"], [5.0, 21.0])
+        self.assertEqual(metrics["primary_threshold_ms"], 15.0)
+        self.assertEqual(metrics["by_threshold"]["15"]["count"], 1)
+        self.assertEqual(metrics["by_threshold"]["10"]["count"], 1)
+        self.assertEqual(metrics["by_threshold"]["20"]["count"], 1)
+        self.assertNotIn(0.0, [gap for gap in metrics["content_gaps_ms"]])
+
+    def test_tokenize_only_diagnostic_validation_accepts_worker_encode_without_scheduler(self):
+        with WorkspaceTempDir() as tmp:
+            run_dir = Path(tmp) / "run"
+            (run_dir / "workers").mkdir(parents=True)
+            prompts = make_prompt_set()
+            rows = build_fixture_rows(pattern="tokenize_only")
+            long_row = rows[-1]
+            long_row["diagnostic_mode"] = "tokenize_only"
+            long_row["encoded_length"] = prompts["long"]["input_len"]
+            write_jsonl(run_dir / "rows.jsonl", rows)
+            sched = [{"e": "boot", "max_seq_len": 4096}]
+            for row in rows:
+                if row.get("request_kind") == "long_input":
+                    continue
+                uid = int(row["uid"])
+                sched.append({"e": "arrive", "uid": uid,
+                              "key": row.get("key") or row.get("warmup_key")})
+                for i in range(int(row.get("max_tokens") or 0)):
+                    sched.append({"e": "token", "uid": uid, "tok": i})
+            write_jsonl(run_dir / "scheduler.jsonl", sched)
+            api = [{"e": "api_boot"}, {"e": "api_recv", "uid": 1},
+                   {"e": "api_stream_start", "uid": 1}]
+            write_jsonl(run_dir / "api.jsonl", api)
+            write_jsonl(run_dir / "workers" / "worker_shared_detok_0.jsonl",
+                        [{"e": "encode_start", "uids": [100, 101, 1, 2]}])
+            driver = object.__new__(e2e.Driver)
+            validation = driver.validate_root_cause_run(
+                run_dir, rows, prompts, plan_item={"pattern": "tokenize_only"})
+            self.assertTrue(validation["ok"], validation["errors"])
+
+    def test_prefill_only_diagnostic_validation_requires_no_worker_encode(self):
+        with WorkspaceTempDir() as tmp:
+            run_dir = Path(tmp) / "run"
+            (run_dir / "workers").mkdir(parents=True)
+            prompts = make_prompt_set()
+            rows = build_fixture_rows(pattern="prefill_only")
+            write_jsonl(run_dir / "rows.jsonl", rows)
+            sched = [{"e": "boot", "max_seq_len": 4096}]
+            for row in rows:
+                uid = int(row["uid"])
+                sched.append({"e": "arrive", "uid": uid,
+                              "key": row.get("key") or row.get("warmup_key"),
+                              "input_len": row.get("input_len")})
+                for i in range(int(row.get("max_tokens") or 0)):
+                    sched.append({"e": "token", "uid": uid, "tok": i})
+            write_jsonl(run_dir / "scheduler.jsonl", sched)
+            write_jsonl(run_dir / "api.jsonl", [
+                {"e": "api_boot"},
+                {"e": "api_recv", "uid": 1}, {"e": "api_stream_start", "uid": 1},
+                {"e": "api_recv", "uid": 2}, {"e": "api_stream_start", "uid": 2},
+            ])
+            write_jsonl(run_dir / "workers" / "worker_tokenizer_0.jsonl",
+                        [{"e": "encode_start", "uids": [100, 101, 1]}])
+            driver = object.__new__(e2e.Driver)
+            validation = driver.validate_root_cause_run(
+                run_dir, rows, prompts, plan_item={"pattern": "prefill_only"})
+            self.assertTrue(validation["ok"], validation["errors"])
 
 
 class TestServerConfigDeviation(unittest.TestCase):
