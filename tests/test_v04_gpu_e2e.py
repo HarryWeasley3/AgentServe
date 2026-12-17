@@ -554,6 +554,30 @@ class TestClockAndC0(unittest.TestCase):
         self.assertIn("target_perf = base_perf + offset_ms / 1000.0", source)
         self.assertIn("time.perf_counter() < target_perf", source)
 
+    def test_negative_control_uses_threaded_target_and_sham_wait(self):
+        calls = []
+
+        def fake_chat(*args):
+            host, port, model, messages, max_tokens, base, offset, barrier, out, slot, timeout = args
+            calls.append(("target", base, offset, slot))
+            out[slot] = {"uid": 7, "http_status": 200}
+
+        def fake_noop(base, offset, barrier):
+            calls.append(("sham", base, offset, None))
+
+        base = 1234.0
+        with (
+            mock.patch.object(e2e, "scheduled_chat", side_effect=fake_chat),
+            mock.patch.object(e2e, "scheduled_noop", side_effect=fake_noop),
+        ):
+            row = e2e.run_negative_control_request(
+                "127.0.0.1", 1919, "model", [], 12,
+                base, 0.0, 60.0,
+            )
+        self.assertEqual(row["uid"], 7)
+        self.assertIn(("target", base, 0.0, "target"), calls)
+        self.assertIn(("sham", base, 60.0, None), calls)
+
 
 class TestValidation(unittest.TestCase):
     def test_uid_and_key_pairing(self):

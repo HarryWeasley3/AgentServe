@@ -88,6 +88,7 @@ WARMUP_COUNT = 2
 WARMUP_MAX_TOKENS = 4
 PATTERN_NAMES = ("midstream", "head")
 OVERLAP_SCHEDULING_DEFAULT = True
+PRE_REQUEST_WAIT_S = 0.15
 SIGNAL_NAMES = tuple(
     sig for sig in (
         getattr(signal, "SIGINT", None),
@@ -1123,6 +1124,49 @@ def scheduled_chat(host: str, port: int, model: str, messages: list[dict[str, st
     out[slot] = chat_request(host, port, model, messages, max_tokens, timeout_s)
 
 
+def scheduled_noop(base_perf: float, offset_ms: float,
+                   barrier: threading.Barrier) -> None:
+    """Match the paired request's wait/barrier timing without sending anything."""
+    try:
+        barrier.wait(timeout=10.0)
+    except threading.BrokenBarrierError:
+        pass
+    target_perf = base_perf + offset_ms / 1000.0
+    while time.perf_counter() < target_perf:
+        time.sleep(0.0005)
+
+
+def run_negative_control_request(host: str, port: int, model: str,
+                                 messages: list[dict[str, str]], max_tokens: int,
+                                 base_perf: float, target_offset_ms: float,
+                                 sham_offset_ms: float,
+                                 timeout_s: float = 120.0) -> dict[str, Any]:
+    """Send the target from the same threaded/barrier path as the paired runs.
+
+    The second thread waits like the long-request sender but sends nothing.
+    This removes the direct-main-thread/immediate-send difference from the
+    negative control.
+    """
+    barrier = threading.Barrier(2)
+    results: dict[str, Any] = {}
+    target_thread = threading.Thread(
+        target=scheduled_chat,
+        args=(host, port, model, messages, max_tokens, base_perf,
+              target_offset_ms, barrier, results, "target", timeout_s),
+    )
+    sham_thread = threading.Thread(
+        target=scheduled_noop,
+        args=(base_perf, sham_offset_ms, barrier),
+    )
+    target_thread.start()
+    sham_thread.start()
+    target_thread.join(timeout=150.0)
+    sham_thread.join(timeout=150.0)
+    if "target" not in results:
+        raise RuntimeError("负对照目标请求线程未完成")
+    return results["target"]
+
+
 # ---------------------------------------------------------------------------
 # 驱动主流程
 # ---------------------------------------------------------------------------
@@ -1444,6 +1488,14 @@ class Driver:
                 "target": {"offset_ms": 0.0 if pattern in ("negative_control", "midstream") else float(self.args.head_delay_ms)},
                 "long": {"offset_ms": float(self.args.midstream_delay_ms) if pattern == "midstream" else 0.0},
             },
+            "request_scheduling": {
+                "base_wait_ms": round(PRE_REQUEST_WAIT_S * 1000.0, 1),
+                "target_thread": True,
+                "long_thread": pattern != "negative_control",
+                "sham_long_thread": pattern == "negative_control",
+                "sham_long_offset_ms": (float(self.args.midstream_delay_ms)
+                                        if pattern == "negative_control" else None),
+            },
             "prompts": self.write_prompt_spec(prompts),
             "started_unix": time.time(),
         }
@@ -1558,14 +1610,19 @@ class Driver:
             target = prompts["target"]
             long_p = prompts["long"]
             if pattern == "negative_control":
-                row = chat_request(self.host, self.port, self.model_path,
-                                   target["messages"], target["max_tokens"])
+                base = time.perf_counter() + PRE_REQUEST_WAIT_S
+                target_off = float(spec["allocation"]["target"]["offset_ms"])
+                row = run_negative_control_request(
+                    self.host, self.port, self.model_path,
+                    target["messages"], target["max_tokens"],
+                    base, target_off, float(self.args.midstream_delay_ms),
+                )
                 row["request_kind"] = "target"
                 row.update({"pattern": pattern, "long_inputs": 0,
                             "key": target["key"], "input_len": target["input_len"]})
                 rows.append(row)
             else:
-                base = time.perf_counter() + 0.15
+                base = time.perf_counter() + PRE_REQUEST_WAIT_S
                 barrier = threading.Barrier(2)
                 results: dict[str, Any] = {}
                 slots = {}
