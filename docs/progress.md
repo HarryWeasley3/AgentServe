@@ -1,6 +1,6 @@
 # AgentServe 进度
 
-## 2026-12-15 · V0.4 宿主侧验收通过，GPU 对照完成上卡前安全整改，等待首次 pilot
+## 2026-12-15 至 2026-12-17 · V0.4 宿主侧验收、首次正式运行与根因定位
 
 本轮提交前的主工程基线为 `5c28052dc925cb69ac3b8fb7506abc84612162d4`。8 个 Orca 工作树起点相同，已按文件整合实验代码和数据。用户于 2026-12-15 更新长期授权（见 [AGENTS.md](../AGENTS.md) 第 14 节）：AgentServe 可在当前研究方向和预算内自主决定是否、何时以及做什么单卡实验，单卡可使用任何当前空闲且符合实验室规则的 GPU，并可自动提交、推送、部署审核通过的代码；多卡、改变研究大方向、修改服务器环境和超出预算仍需用户人工审核。
 
@@ -11,14 +11,16 @@
 | 已验收 | V0.1 单卡功能与 V0.2 基线保留。V0.2 首轮 341 行含 303 条正式请求和 38 条预热。V0.3 淘汰耗时占活跃窗口不足 0.2%，端到端收益未证实，保留原版 radix 默认值，停止该配置下的调参。 |
 | 已验收，限离线 | [TTFT 工具](experiments/v04-ttft.md)重建 7 + 6 个有效档位，报告与旧归档一致。第二轮整轮失败，naive 缺失。[队列原型](experiments/v04-host-proto.md)默认输出复现，[契约样例](design/v04-service-contract.md)20/20 通过。保留作对照，不再扩展模拟器或服务集成。 |
 | 已验收，限宿主侧 | [真实 tokenizer 实验](experiments/v04-tokenizer-real.md)两轮 40 + 80 次，输入、输出、时延与双层清单复核通过。只接受长输入阻塞方向，跨轮量级差异未归因。原始脚本随快照留存，历史布尔值无法还原数值退出码。 |
-| 有条件通过 | GPU 准备稿的 11 条阻断与上卡前安全项已修复：单卡 UUID/可见性、异常退出清理、释放失败停止后续实验、跨拓扑输出等价；专用离线测试 75 项通过。4096 配置偏离已获 GPT 批准。脚本已并入可执行入口，但真实 GPU 对照尚未执行。 |
-| 未执行 | V0.4 shared/split 单卡端到端实验。没有 TTFT、TPOT 或吞吐收益结论。代码审核通过并完成提交、部署后，AgentServe 可按长期授权自行选择空闲单卡启动 pilot。 |
+| 已运行，待根因定位 | V0.4 完成首次 pilot 与正式 18 个运行；原始输出等价门禁因已允许的 `steps_delta=-1` 客户端少收最终 ack 失败，经 Codex 审核修改门禁后独立重算通过，无需重跑 GPU。正式运行全部 `done`、无污染、清理释放。逐 token 事后分析发现 Shared 特有的第一次 CPU 侧卡顿和 Shared/Split 共有的第二次引擎侧停顿；负对照时间/线程结构存在混杂，下一阶段做根因定位。测试：审核提交 `9ea7a0d` 为专用 78 项、全量 322 项（跳过 9）；预检移除提交 `2cb30e5` 为专用 74 项、全量 320 项（跳过 9）。 |
+| 进行中 | 长输入干扰的根因定位：补齐正式记录和逐 token 分析；修正负对照时间/线程结构；用 A/B/C/D 受控矩阵分离 CPU 分词与 GPU Prefill 干扰。暂不开发新的优化算法。 |
 
-本地 `PYTHONUTF8=1 uv run --frozen --no-sync --offline python -m unittest discover -s tests` 退出 0，319 项通过、跳过 9（5 项依赖 torch，4 项需要真实 tokenizer 环境或快照）。不设置 `PYTHONUTF8` 时，既有 `tests/test_service_contract.py` 因 Windows 代码页下子进程 stdout 解码有 13 个错误，按用户决定作为非关键环境问题暂缓。V0.4 GPU 专用测试 75 项全部通过。日志与交接记录见本地 `.local/v04_safety_targeted.log`、`.local/v04_safety_full_utf8.log`、`.local/v04-safety-fix-report.md`。
+本地 `PYTHONUTF8=1 uv run --frozen --no-sync --offline python -m unittest discover -s tests` 退出 0，320 项通过、跳过 9（5 项依赖 torch，4 项需要真实 tokenizer 环境或快照）。不设置 `PYTHONUTF8` 时，既有 `tests/test_service_contract.py` 因 Windows 代码页下子进程 stdout 解码有 13 个错误，按用户决定作为非关键环境问题暂缓。V0.4 GPU 专用测试当前 74 项全部通过；审核提交 `9ea7a0d` 时为 78 项。日志与交接记录见本地 `.local/v04_safety_targeted.log`、`.local/v04_safety_full_utf8.log`、`.local/v04-safety-fix-report.md`。
 
-### 下一步：提交、部署与首次 GPU pilot
+2026-12-17，V0.4 首次真实 GPU 运行完成。使用 GPU2 和提交 `592ad57` 执行 pilot 与正式 18 运行；正式运行全部 `status=done`、无污染、清理释放。原始正式结果因客户端漏收末尾 ack 触发输出等价门禁失败（`gates_ok=false`）；经 ORCA Codex 两轮审核，门禁改为以 scheduler target token ID 序列为主判据，修订分析 `gates_ok=true`，不需要重跑 GPU。审核后修订提交为 `9ea7a0d`。测试为 V0.4 专用 78 项、全量 322 项（跳过 9）通过。逐 token 事后分析发现两次不同性质的停顿：Shared 特有的约 25–29 ms CPU/detokenizer 阻塞，以及 Shared/Split 共有的约 31–36 ms 引擎侧停顿；负对照与 Midstream 的等待时间、线程结构和目标首内容解释存在混杂。正式记录见 [V0.4 首次正式实验与根因线索](experiments/v04-gpu-formal.md)。
 
-GPU 准备与安全整改现已具备提交条件。代码审核通过后，AgentServe 可按第 14 节长期授权自动提交、推送并部署到服务器，再自行选择一张空闲且符合实验室分配/预约规则的 RTX 4090，先运行 `status` 与严格空闲检查，然后执行 pilot（`--pilot --only-long-inputs 1 --patterns midstream`），检查 shared/split 的 `steps_delta`、`scheduler_audit_total`、`cleanup.released`、单卡可见性和跨拓扑目标输出等价；pilot 通过后冻结参数，再执行正式重复。
+### 下一步：根因定位，不直接开发优化算法
+
+下一阶段按用户 2026-12-17 建议执行：先补齐正式实验记录、78/322 测试记录和逐 token 分析；再修正负对照的时间/线程结构，并以对齐目标 Decode 进度的方式触发长输入；然后用 A/B/C/D 受控矩阵分离 CPU tokenizer 阻塞与 GPU Prefill 调度干扰。暂不把 Split 当作最终方案，也不放弃 Shared tokenizer 线索。只有在归因结果明确后，才根据证据决定是否研究 Prefill chunk、Prefill/Decode 交替或延迟感知调度。
 
 历史 GPU 准备稿、独立审核清单、最小实验矩阵和原始复核仍保留在本地 `.local/handoff-20261215/`，包括 `SHA256SUMS`。这些本地材料不进入仓库。
 

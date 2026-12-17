@@ -1,5 +1,7 @@
 # V0.4 GPU 端到端实验：共享 tokenizer worker 的长输入 encode 阻塞与拆分对照
 
+> 首次实际 GPU 运行已于 2026-12-17 完成（提交 `592ad57`，门禁修订提交 `9ea7a0d`）；正式结果、审核记录和逐 token 事后分析见 [V0.4 首次正式实验与根因线索](v04-gpu-formal.md)。本文第 5 节保留准备稿阶段的历史状态，第 6 节保留历史执行命令。
+
 ## 1. 问题与假设
 
 Mini-SGLang 默认使用 `--num-tokenizer 0`（`share_tokenizer=true`）。在这种拓扑下，`launch.py` 只启动一个 tokenizer/detokenizer worker，`minisgl.tokenizer.server.tokenize_worker` 从同一个队列里接收消息，并在同一个进程里同步执行 `DetokenizeManager.detokenize` 和 `TokenizeManager.tokenize`。也就是说，一个约 3000 token 的长输入请求在做 `tokenizer.encode` 时，这个 worker 无法同时处理其他请求的 detokenize 或新的 encode。改用 `--num-tokenizer 1`（split）后，detokenizer 和独立的 tokenizer worker 由不同进程承担，长输入的 encode 理论上不再占用负责逐 token detokenize 的 worker。
@@ -30,7 +32,9 @@ Mini-SGLang 默认使用 `--num-tokenizer 0`（`share_tokenizer=true`）。在�
 
 ## 4. 启动前检查、污染判定与数据完整性
 
-每张卡在每次服务启动前都要同时通过 `nvidia-smi` 和 `gpustat --json` 的严格检查：UUID 必须是指定的 `GPU-...`，`nvidia-smi` 的 compute-apps 必须为空，已用显存不超过 512 MiB、空闲显存不少于 8192 MiB、利用率为 0；`gpustat` 必须能找到该卡、其进程列表为空、利用率为 0 且已用显存不超过 512 MiB。任何一条不满足就写出该运行的 `spec.json`（含 `preflight.verdict.reasons`）和 `run.json`（`status=blocked_gpu_busy`），不启动服务端，也不把该运行算作有效重复。启动前还会检查 `(host, port)`：已有监听或无法绑定时记录 `status=failed_port_in_use`，不连接旧服务。就绪要求同时满足 `ready.json` 出现、其中 pid 属于本次服务进程组、`/proc` 可用时监听 socket 也由该进程组持有、`/v1/models` 返回 200 且子进程仍存活；仅凭 200 不再判定为就绪。运行期间每 250 ms 采样一次目标卡并写入 `gpu.csv`；如果发现目标卡上出现不属于本服务进程树的 PID，就把它记录到 `contamination.jsonl`，该运行标记为 `failed_contaminated`，不参与汇总。清理时无论主进程是否已退出，都向 `start_new_session=True` 启动的整个进程组发 SIGTERM，轮询组内进程并超时升级 SIGKILL；随后轮询目标卡确认没有残留计算进程，把 `group_empty`、`remaining_pids`、`forced`、`post_group_pids`、`foreign_pids`、`post_samples` 与 `released` 写入 `cleanup.json`。只有 `released=true`、`group_empty=true` 且目标卡无计算进程时，运行才可能是 `done`。
+调用方负责在启动前确认目标卡符合实验室分配和预约规则、可用于独占计时。每次启动服务前，驱动脚本将 `nvidia-smi` 的整卡读数和计算进程列表写入 `spec.json` 的 `gpu_before` 与 `apps_before`。显存、利用率和进程列表仅作记录，不参与启动判断。
+
+启动前还会检查 `(host, port)`：已有监听或无法绑定时记录 `status=failed_port_in_use`，不连接旧服务。就绪要求同时满足 `ready.json` 出现、其中 pid 属于本次服务进程组、`/proc` 可用时监听 socket 也由该进程组持有、`/v1/models` 返回 200 且子进程仍存活；仅凭 200 不再判定为就绪。运行期间每 250 ms 采样一次目标卡并写入 `gpu.csv`；如果发现目标卡上出现不属于本服务进程树的 PID，就把它记录到 `contamination.jsonl`，该运行标记为 `failed_contaminated`，不参与汇总。清理时无论主进程是否已退出，都向 `start_new_session=True` 启动的整个进程组发 SIGTERM，轮询组内进程并超时升级 SIGKILL；随后轮询目标卡确认没有残留计算进程，把 `group_empty`、`remaining_pids`、`forced`、`post_group_pids`、`foreign_pids`、`post_samples` 与 `released` 写入 `cleanup.json`。只有 `released=true`、`group_empty=true` 且目标卡无计算进程时，运行才可能是 `done`。
 
 每次运行保留原始 `rows.jsonl`、`scheduler.jsonl`、`api.jsonl`、`workers/*.jsonl`、`server.log`、`gpu.csv`、`spec.json`、`run.json`、`cleanup.json` 和 `env.json`，运行目录与总结果目录都生成 `SHA256SUMS`。`env.json` 记录模型权重 SHA256、模型 revision、预期与实际 Mini-SGLang commit、仓库根/HEAD/status、Mini-SGLang 根/HEAD/status、driver/server/probe/v02 worker/v02 probe 五个脚本的哈希与仓库副本比对结果、Python 与模块版本、GPU 查询结果、预注册服务配置、按 `max_seq_len_override` 与页池公式计算的 `actual_max_seq_len` 以及 4096 偏离状态；任何一项 provenance 不可取得、仓库 dirty、上游 commit 不匹配或权重不匹配，都会先写 `env.json` 再拒绝运行。`spec.json` 在启动后另写 `observed_max_seq_len`（从 scheduler `boot` 事件读取），`run.json` 的 validation 再核对它等于期望值。运行后的校验包括：必需 JSONL 文件齐全且坏行计数为 0；`rows.jsonl` 行数与内存请求列表一致；scheduler 以 uid 为键的 `arrive`/`token` 审计（未知 uid、缺失/多余/精确重复 token 事件、`steps_delta` 与探针不闭合都会计入 `scheduler_audit_total`）；scheduler `boot` 的 `max_seq_len` 与实际配置一致；目标与长输入的 HTTP 状态、错误字段、`[DONE]`、finish 原因、`steps_delta` 在 0/-1 且 -1 有探针证据、uid、key、input_len；两个 warmup 与 measured 隔离、key 唯一；worker `encode_start` 覆盖所有 uid；API `api_recv`/`api_stream_start` 覆盖所有 uid。`run.json` 只有 `validation.ok=true`、`cleanup_released=true` 且未污染时才是 `status=done`。同一配置组的多次重复还会硬性比较目标输出的 `text_sha256` 与 `content_tokens` 是否一致，把 `output_equivalence_ok`、差异 run/hash 和内容 token 数写入 `summary.json`；不一致、坏行或 audit 异常都会让 `run()` 与 `analyze` 返回非零。分析命令是 `python scripts/v04_gpu_e2e.py analyze --in <结果目录> --out <新的分析目录>`，它只读输入，先校验输入目录 `SHA256SUMS`，把摘要写入新的独立目录（拒绝已存在或位于输入目录内部的输出目录），分析前后各校验一次输入哈希，输出目录内再生成自己的 `SHA256SUMS`。
 
@@ -38,9 +42,9 @@ Mini-SGLang 默认使用 `--num-tokenizer 0`（`share_tokenizer=true`）。在�
 
 **跨拓扑输出等价。** 每次 `summarize` 还会按 `long_inputs` 与 `pattern` 条件汇总 shared/split 两边的有效目标输出，新增 `cross_topology_output_equivalence` 和 `cross_topology_output_equivalence_ok`：同一条件下两边都必须有有效运行，目标 `text_sha256` 与 `content_tokens` 必须一致；缺拓扑、缺哈希或任一不一致都写入 `gate_failures`，使 `gates_ok=false`、`run()` 返回非零、`analyze` 返回非零。该检查只看被测量的目标输出，不把 max_tokens=1 的长输入输出作为等价判据，因为后者受默认 overlap 的 `steps_delta=-1` 残差影响。
 
-## 5. 未运行记录
+## 5. 准备稿阶段的历史未运行记录
 
-以下是准备稿阶段的历史检查，未在本次阻断修复中重新检查 GPU。准备稿记录从 2026-12-15T07:09Z 到 07:25Z 多次检查实验机 GPU，四张卡全部被其他用户的计算进程占用，没有任何一张满足上面的严格空闲条件；其中一次记录的检查时间为 2026-12-15T07:25:28Z，服务器负载为 `load average: 26.65, 26.77, 26.44`，有 16 个用户登录，更晚一次检查记录的时间为 07:26:59Z，说明这只是连续轮询中的不同快照，不应把某一个时刻当成唯一最新值：
+以下是准备稿阶段的历史检查，未在本次阻断修复中重新检查 GPU。准备稿记录从 2026-12-15T07:09Z 到 07:25Z 多次检查实验机 GPU，四张卡全部被其他用户的计算进程占用，没有任何一张满足当时的空闲条件；其中一次记录的检查时间为 2026-12-15T07:25:28Z，服务器负载为 `load average: 26.65, 26.77, 26.44`，有 16 个用户登录，更晚一次检查记录的时间为 07:26:59Z，说明这只是连续轮询中的不同快照，不应把某一个时刻当成唯一最新值：
 
 | GPU UUID | 已用 / 空闲 MiB | 利用率 | 占用计算进程（PID / 路径 / 已用 MiB） |
 | --- | --- | ---: | --- |
@@ -49,11 +53,11 @@ Mini-SGLang 默认使用 `--num-tokenizer 0`（`share_tokenizer=true`）。在�
 | `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0` | 16298 / 7914 | 100% | 1918868 `/home/jq/anaconda3/envs/myrec/bin/python` 8838；2195507 `/home/lj/anaconda3/envs/recbole/bin/python` 7438 |
 | `GPU-e4bfc7c6-f546-475b-0999-58541c9b1004` | 9018 / 15194 | 100% | 2221296 `/home/wlz/anaconda3/envs/clip-kd/bin/python` 1530；2252672 `/home/lj/anaconda3/envs/recbole/bin/python` 7466 |
 
-因此本轮**没有上传运行脚本到服务器启动服务，也没有产生任何 V0.4 GPU 结果目录**；本文档不提供 `first_content-C0`、`first_chunk-C0`、`V-C1`、`E2E`、`TPOT`、长输入 encode 期间最大交付间隔、缓存命中或淘汰、GPU 占用等实际测量值，也不对 shared 与 split 的优劣作任何结论。`scripts/v04_probe.py`、`scripts/v04_server.py`、`scripts/v04_gpu_e2e.py` 和 `tests/test_v04_gpu_e2e.py` 已在本地通过静态编译与标准库 unittest（75 项全部通过，覆盖上游真实 SSE 计数、steps_delta 与 TPOT、坏 JSON 与 scheduler audit、进程组清理、端口与 ready 归属、provenance 拒绝场景、warmup/key 隔离、计划与执行一致、输出等价门禁、只读 analyze、配置偏离和 SHA256SUMS）；这些测试只验证离线工具逻辑，**没有覆盖真实服务启动、HTTP/GPU、真实上游导入、真实 token/overlap 计数或完整 run 端到端**，不能替代 GPU 实验。
+准备稿阶段当时**没有上传运行脚本到服务器启动服务，也没有产生任何 V0.4 GPU 结果目录**；该阶段文档不提供 `first_content-C0`、`first_chunk-C0`、`V-C1`、`E2E`、`TPOT`、长输入 encode 期间最大交付间隔、缓存命中或淘汰、GPU 占用等实际测量值，也不对 shared 与 split 的优劣作任何结论。`scripts/v04_probe.py`、`scripts/v04_server.py`、`scripts/v04_gpu_e2e.py` 和 `tests/test_v04_gpu_e2e.py` 已在本地通过静态编译与标准库 unittest（预检移除前 78 项、当前 74 项全部通过，覆盖上游真实 SSE 计数、steps_delta 与 TPOT、坏 JSON 与 scheduler audit、进程组清理、端口与 ready 归属、provenance 拒绝场景、warmup/key 隔离、计划与执行一致、输出等价门禁、只读 analyze、配置偏离和 SHA256SUMS）；这些测试只验证离线工具逻辑，**没有覆盖真实服务启动、HTTP/GPU、真实上游导入、真实 token/overlap 计数或完整 run 端到端**，不能替代 GPU 实验。
 
-## 6. 空闲卡上的执行步骤
+## 6. 空闲卡上的执行步骤（准备稿历史命令）
 
-当至少一张卡满足严格空闲条件时，按下面的顺序执行。以下步骤只把新增脚本复制到服务器个人临时目录，不修改服务器仓库中的跟踪文件，不使用 sudo，也不操作其他用户的进程。由于 `prepare()` 现在要求临时目录中的 driver/server/probe/worker/probe helper 哈希与真实仓库副本一致，并读取仓库与 Mini-SGLang 的 HEAD/status，临时目录执行时必须显式传入 `--repo-root` 与 `--minisgl-root`；若改为直接在真实仓库运行，则默认路径可以通过同样的检查。未获得新的单卡 UUID 授权与独立审核批准前，仍不得执行这些 GPU 命令。
+以下为首次运行前准备的命令，保留作复现参考；2026-12-17 的实际首次运行使用了运行期缓存环境变量和临时 wrapper，见 [V0.4 首次正式实验与根因线索](v04-gpu-formal.md)。这些步骤只把新增脚本复制到服务器个人临时目录，不修改服务器仓库中的跟踪文件，不使用 sudo，也不操作其他用户的进程。由于 `prepare()` 现在要求临时目录中的 driver/server/probe/worker/probe helper 哈希与真实仓库副本一致，并读取仓库与 Mini-SGLang 的 HEAD/status，临时目录执行时必须显式传入 `--repo-root` 与 `--minisgl-root`；若改为直接在真实仓库运行，则默认路径可以通过同样的检查。
 
 1. 在本地把需要的五个脚本复制到服务器临时目录（`v02_worker.py` 与 `v02_probe.py` 是已有的调度器探针，只复制到临时目录供导入）：
 
@@ -63,7 +67,7 @@ ssh agentserve-server "mkdir -p /tmp/lx-v04-gpu-$stamp/scripts"
 scp scripts/v04_probe.py scripts/v04_server.py scripts/v04_gpu_e2e.py scripts/v02_worker.py scripts/v02_probe.py "agentserve-server:/tmp/lx-v04-gpu-$stamp/scripts/"
 ```
 
-2. 在服务器上确认目标卡 UUID 与严格空闲状态，然后执行 pilot。`status` 子命令只查询、不启动服务，返回码 0 表示满足严格条件。实验机上的仓库虚拟环境绝对路径是 `$HOME/projects/AgentServe/.venv-v01/bin/python`，`v04_gpu_e2e.py` 会通过 `PYTHONPATH` 从脚本所在目录导入 `v04_probe.py`、`v04_server.py` 以及临时目录里的 `v02_worker.py`/`v02_probe.py`。准确命令为：
+2. 在服务器上用 `gpustat` 和 `nvidia-smi` 核对占用情况及目标卡 UUID，确认后执行 pilot。实验机上的仓库虚拟环境绝对路径是 `$HOME/projects/AgentServe/.venv-v01/bin/python`，`v04_gpu_e2e.py` 会通过 `PYTHONPATH` 从脚本所在目录导入 `v04_probe.py`、`v04_server.py` 以及临时目录里的 `v02_worker.py`/`v02_probe.py`。准确命令为：
 
 ```bash
 cd /tmp/lx-v04-gpu-<UTC>
@@ -74,7 +78,6 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 UV_OFFLINE=1
 PY="$HOME/projects/AgentServe/.venv-v01/bin/python"
 MODEL="$HF_HOME/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca"
 GPU="GPU-<空闲卡UUID>"
-"$PY" scripts/v04_gpu_e2e.py status --gpu "$GPU"
 "$PY" scripts/v04_gpu_e2e.py run --gpu "$GPU" --model "$MODEL" \
   --repo-root "$HOME/projects/AgentServe" \
   --minisgl-root "$HOME/projects/AgentServe/third_party/mini-sglang" \
@@ -92,7 +95,7 @@ GPU="GPU-<空闲卡UUID>"
   --patterns midstream,head --only-long-inputs both
 ```
 
-如果命令中途因目标卡被其他用户占用而返回非零，脚本会保留已完成的运行目录与拒绝启动的 `blocked_gpu_busy` 记录，不把失败样本混入统计；`summary.json` 会列出每组的有效重复数和失败运行名。不要在失败后只挑选成功的运行，也不要在 GPU 被占用时继续启动。
+运行期间监测到其他计算进程时，保留污染记录并排除受影响的样本。`summary.json` 会列出每组的有效重复数和失败运行名。不要在失败后只挑选成功的运行，也不要在 GPU 被占用时继续启动。
 
 4. 将结果目录回传本地并按新的只读分析命令校验（分析输出必须是新的独立目录）：
 
@@ -105,4 +108,4 @@ python scripts/v04_gpu_e2e.py analyze --in results/v04-gpu-e2e-<UTC> --out resul
 
 ## 7. 局限与证据边界
 
-本方案测的是单卡、单用户、无外部负载下的局部排队效应，结论不能直接外推到高并发或高负载服务器。长输入的 3000 token 是按目标区间选定的单一规模；长输入 encode 与目标流是否真正重叠由到达偏移和调度时序决定，客户端窗口只是近似，因此报告必须同时给出 worker 的 encode 起止事件和 scheduler 的 arrive/schedule 顺序，并在没有发生重叠的样本上明确标注。`first_chunk-C0`、`first_content-C0` 和 `V-C1` 都包含 HTTP 与驱动进程本身的开销，只有同一驱动进程、同一配置下的相对比较才有意义。当前 `content_tokens` 是内容 chunk 的代理计数，而不是 tokenizer 逐 token 回传的独立计数；如果后续需要精确 token 序列等价，应补充 token id 或受控 logits 采集。由于本轮没有获得空闲 GPU，以上均为待执行方案与离线工具验证，不是实验结果；75 项标准库测试只覆盖离线逻辑，不能替代真实服务、GPU 和上游计数语义的端到端验证。
+本方案测的是单卡、单用户、无外部负载下的局部排队效应，结论不能直接外推到高并发或高负载服务器。长输入的 3000 token 是按目标区间选定的单一规模；长输入 encode 与目标流是否真正重叠由到达偏移和调度时序决定，客户端窗口只是近似，因此报告必须同时给出 worker 的 encode 起止事件和 scheduler 的 arrive/schedule 顺序，并在没有发生重叠的样本上明确标注。`first_chunk-C0`、`first_content-C0` 和 `V-C1` 都包含 HTTP 与驱动进程本身的开销，只有同一驱动进程、同一配置下的相对比较才有意义。当前 `content_tokens` 是内容 chunk 的代理计数，而不是 tokenizer 逐 token 回传的独立计数；精确 token 序列等价证据已通过 scheduler target token 事件补充。首次正式运行、审核和逐 token 事后分析见 [V0.4 首次正式实验与根因线索](v04-gpu-formal.md)；本节的单卡、局部窗口和证据边界仍适用于当前结果。
