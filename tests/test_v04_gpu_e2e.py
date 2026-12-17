@@ -1034,6 +1034,48 @@ class TestServerConfigDeviation(unittest.TestCase):
             e2e.build_server_command("py", "server.py", "model", "shared",
                                      dict(e2e.SERVER_CONFIG, max_seq_len_override=2560))
 
+    def test_p1_prefill_budget_override_is_explicit_and_scoped(self):
+        cfg = dict(e2e.SERVER_CONFIG, max_prefill_length=512)
+        cmd = e2e.build_server_command(
+            "py", "server.py", "model", "shared", config=cfg,
+            allow_prefill_budget_override=True)
+        self.assertEqual(cmd[cmd.index("--max-prefill-length") + 1], "512")
+        with self.assertRaises(ValueError):
+            e2e.build_server_command("py", "server.py", "model", "shared", config=cfg)
+        with self.assertRaises(ValueError):
+            e2e.build_server_command(
+                "py", "server.py", "model", "shared",
+                config=dict(cfg, max_seq_len_override=2560),
+                allow_prefill_budget_override=True)
+
+    def test_p1_cli_flags(self):
+        parser = e2e.build_parser()
+        args = parser.parse_args([
+            "run", "--gpu", "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+            "--model", "x", "--out", "y",
+            "--p1-mode", "skip_output", "--prefill-budget", "512",
+        ])
+        self.assertEqual(args.p1_mode, "skip_output")
+        self.assertEqual(args.prefill_budget, 512)
+
+    def test_p1_driver_records_config_and_passes_mode_to_server(self):
+        import argparse
+
+        args = argparse.Namespace(
+            gpu="GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
+            model="model", out="out", server_script="server.py",
+            client_dir=None, repo_root=".", minisgl_root=".",
+            repeat=1, output_tokens=12, long_tokens=3000,
+            long_min_tokens=2850, long_max_tokens=3150,
+            patterns="midstream", midstream_delay_ms=60, head_delay_ms=30,
+            only_long_inputs="0", host="127.0.0.1", port=1919,
+            startup_timeout=1.0, pilot=True,
+            p1_mode="skip_output", prefill_budget=512, p1_long_only=True,
+        )
+        driver = e2e.Driver(args)
+        self.assertEqual(driver.server_config["max_prefill_length"], 512)
+        self.assertEqual(driver._script_env()["AGENTSERVE_P1_MODE"], "skip_output")
+
 
 class FakeProc:
     def __init__(self, poll_value=0, pid=4242):
@@ -1167,7 +1209,7 @@ class TestProvenancePrepare(unittest.TestCase):
         scripts.mkdir(parents=True)
         source_dir = Path(e2e.__file__).resolve().parent
         for name in ("v04_gpu_e2e.py", "v04_server.py", "v04_probe.py",
-                     "v02_worker.py", "v02_probe.py"):
+                     "v02_worker.py", "v02_probe.py", "p1_lightweight.py"):
             shutil.copyfile(source_dir / name, scripts / name)
         if mutate_script:
             with (scripts / "v04_gpu_e2e.py").open("a", encoding="utf-8") as handle:

@@ -93,6 +93,7 @@ CONFIG_DEVIATION = {
 WARMUP_COUNT = 2
 WARMUP_MAX_TOKENS = 4
 PATTERN_NAMES = ("midstream", "head", "tokenize_only", "prefill_only")
+P1_MODES = ("off", "skip_sampling", "skip_output")
 OVERLAP_SCHEDULING_DEFAULT = True
 PRE_REQUEST_WAIT_S = 0.15
 STALL_THRESHOLDS_MS = (10.0, 15.0, 20.0)
@@ -401,13 +402,24 @@ class SSEParser:
 # ---------------------------------------------------------------------------
 
 def build_server_command(python_exe: str, server_script: str, model_path: str,
-                         topology: str, config: dict[str, Any] | None = None) -> list[str]:
+                         topology: str, config: dict[str, Any] | None = None,
+                         *, allow_prefill_budget_override: bool = False) -> list[str]:
     """构造 v04_server.py 的完整命令行；shared/split 仅 --num-tokenizer 不同。"""
     if topology not in TOPOLOGIES:
         raise ValueError(f"未知拓扑：{topology}")
-    if config is not None and dict(config) != SERVER_CONFIG:
-        raise ValueError("V0.4 只允许预注册的 SERVER_CONFIG，拒绝未记录的配置偏离")
-    cfg = dict(SERVER_CONFIG if config is None else config)
+    if config is not None:
+        cfg = dict(config)
+        if allow_prefill_budget_override:
+            # P1 sweeps chunk size while keeping every other V0.4 setting fixed.
+            allowed = dict(SERVER_CONFIG, max_prefill_length=cfg.get("max_prefill_length"))
+            if cfg != allowed:
+                raise ValueError("P1 只允许 max_prefill_length 偏离 SERVER_CONFIG")
+        elif cfg != SERVER_CONFIG:
+            raise ValueError("V0.4 只允许预注册的 SERVER_CONFIG，拒绝未记录的配置偏离")
+    else:
+        cfg = dict(SERVER_CONFIG)
+    if not isinstance(cfg.get("max_prefill_length"), int) or cfg["max_prefill_length"] <= 0:
+        raise ValueError("max_prefill_length 必须是正整数")
     num_tokenizer = 0 if topology == "shared" else 1
     return [
         python_exe, server_script,
@@ -1463,6 +1475,14 @@ def verify_sha256sums(directory: Path) -> dict[str, Any]:
 class Driver:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
+        p1_mode = getattr(args, "p1_mode", "off")
+        self.p1_mode = p1_mode if p1_mode in P1_MODES else "off"
+        prefill_budget = getattr(args, "prefill_budget",
+                                 SERVER_CONFIG["max_prefill_length"])
+        if not isinstance(prefill_budget, int) or prefill_budget <= 0:
+            prefill_budget = int(SERVER_CONFIG["max_prefill_length"])
+        self.prefill_budget = int(prefill_budget)
+        self.server_config = dict(SERVER_CONFIG, max_prefill_length=self.prefill_budget)
         self.out = Path(args.out).resolve()
         self.server_script = str(Path(args.server_script).resolve())
         self.model_path = str(Path(args.model).resolve())
@@ -1487,7 +1507,17 @@ class Driver:
         repo_scripts = str(repo_root / "scripts")
         if repo_scripts not in paths:
             paths.append(repo_scripts)
-        return base_env(self.uuid, extra_pythonpath=paths)
+        env = base_env(self.uuid, extra_pythonpath=paths)
+        env["AGENTSERVE_P1_MODE"] = self._effective_p1_mode()
+        return env
+
+    def _effective_p1_mode(self) -> str:
+        mode = getattr(self, "p1_mode", "off")
+        return mode if mode in P1_MODES else "off"
+
+    def _effective_server_config(self) -> dict[str, Any]:
+        config = getattr(self, "server_config", None)
+        return dict(config) if config is not None else dict(SERVER_CONFIG)
 
     def prepare(self) -> None:
         if self.out.exists() and any(self.out.iterdir()):
@@ -1528,6 +1558,7 @@ class Driver:
             "v04_probe.py": server_script.parent / "v04_probe.py",
             "v02_worker.py": server_script.parent / "v02_worker.py",
             "v02_probe.py": server_script.parent / "v02_probe.py",
+            "p1_lightweight.py": server_script.parent / "p1_lightweight.py",
         }
         repo_scripts = {
             name: repo_root / "scripts" / name for name in executed_scripts
@@ -1579,10 +1610,14 @@ class Driver:
             "probe_script_sha256": executed_hashes.get("v04_probe.py"),
             "v02_worker_sha256": executed_hashes.get("v02_worker.py"),
             "v02_probe_sha256": executed_hashes.get("v02_probe.py"),
-            "server_config": SERVER_CONFIG,
-            "max_seq_len_override": int(SERVER_CONFIG["max_seq_len_override"]),
+            "p1_lightweight_sha256": executed_hashes.get("p1_lightweight.py"),
+            "p1_mode": self._effective_p1_mode(),
+            "p1_long_only": bool(getattr(self.args, "p1_long_only", False)),
+            "prefill_budget": int(self._effective_server_config()["max_prefill_length"]),
+            "server_config": self._effective_server_config(),
+            "max_seq_len_override": int(self._effective_server_config()["max_seq_len_override"]),
             "actual_max_seq_len": expected_actual_max_seq_len(),
-            "config_deviation": config_deviation_facts(),
+            "config_deviation": config_deviation_facts(self._effective_server_config()),
             "gpu_uuid": self.uuid,
             "output_tokens": int(self.args.output_tokens),
             "long_tokens": int(self.args.long_tokens),
@@ -1664,6 +1699,12 @@ class Driver:
         ]
         target_ids = prompt_ids(tokenizer, target_messages)
         long_ids = prompt_ids(tokenizer, long_messages)
+        if getattr(self.args, "p1_long_only", False):
+            # P1 single-long baseline: put the long prompt in the target slot
+            # and use the normal target thread/validation path.  The long
+            # slot remains unused (the caller must select only_long_inputs=0).
+            target_messages = long_messages
+            target_ids = long_ids
         if not (int(self.args.long_min_tokens) <= len(long_ids) <= int(self.args.long_max_tokens)):
             raise RuntimeError(f"长输入 token 数 {len(long_ids)} 不在要求范围 "
                                f"[{self.args.long_min_tokens}, {self.args.long_max_tokens}]")
@@ -1726,10 +1767,13 @@ class Driver:
             "gpu_uuid": self.uuid,
             "host": self.host,
             "port": self.port,
-            "server_config": SERVER_CONFIG,
-            "max_seq_len_override": int(SERVER_CONFIG["max_seq_len_override"]),
+            "p1_mode": self._effective_p1_mode(),
+            "p1_long_only": bool(getattr(self.args, "p1_long_only", False)),
+            "prefill_budget": int(self._effective_server_config()["max_prefill_length"]),
+            "server_config": self._effective_server_config(),
+            "max_seq_len_override": int(self._effective_server_config()["max_seq_len_override"]),
             "actual_max_seq_len": expected_actual_max_seq_len(),
-            "config_deviation": config_deviation_facts(),
+            "config_deviation": config_deviation_facts(self._effective_server_config()),
             "warmup_policy": WARMUP_POLICY,
             "warmup_count": WARMUP_COUNT,
             "overlap_scheduling_default": OVERLAP_SCHEDULING_DEFAULT,
@@ -1795,8 +1839,12 @@ class Driver:
             write_json(run_dir / "run.json", run_result)
             return run_result
 
-        server_cmd = build_server_command(sys.executable, self.server_script, self.model_path,
-                                          topology)
+        server_cmd = build_server_command(
+            sys.executable, self.server_script, self.model_path, topology,
+            config=self._effective_server_config(),
+            allow_prefill_budget_override=(
+                self._effective_server_config() != SERVER_CONFIG),
+        )
         spec["server_command"] = server_cmd
         write_json(run_dir / "spec.json", spec)
         env["AGENTSERVE_V02_PROBE"] = str(run_dir / "scheduler.jsonl")
@@ -2659,13 +2707,18 @@ class Driver:
             raise SystemExit("tokenize_only/prefill_only 诊断模式需要 --target-token-trigger >= 1")
         if trigger_after > 0 and "head" in patterns:
             raise SystemExit("--target-token-trigger 当前只支持 midstream/tokenize_only/prefill_only")
+        if getattr(self.args, "p1_long_only", False) and only != "0":
+            raise SystemExit("--p1-long-only 必须与 --only-long-inputs 0 一起使用")
         groups, planned_items = build_execution_plan(repeats, only, patterns)
         plan_payload: dict[str, Any] = {
             "prompts": self.write_prompt_spec(prompts),
-            "server_config": SERVER_CONFIG,
-            "max_seq_len_override": int(SERVER_CONFIG["max_seq_len_override"]),
+            "p1_mode": self._effective_p1_mode(),
+            "p1_long_only": bool(getattr(self.args, "p1_long_only", False)),
+            "prefill_budget": int(self._effective_server_config()["max_prefill_length"]),
+            "server_config": self._effective_server_config(),
+            "max_seq_len_override": int(self._effective_server_config()["max_seq_len_override"]),
             "actual_max_seq_len": expected_actual_max_seq_len(),
-            "config_deviation": config_deviation_facts(),
+            "config_deviation": config_deviation_facts(self._effective_server_config()),
             "warmup_count": WARMUP_COUNT,
             "warmup_policy": WARMUP_POLICY,
             "overlap_scheduling_default": OVERLAP_SCHEDULING_DEFAULT,
@@ -3337,6 +3390,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--only-long-inputs", choices=("both", "0", "1"), default="both")
     run.add_argument("--target-token-trigger", type=int, default=0,
                      help="目标调度器第 k 个输出 token 事件触发长请求；0 表示沿用墙钟偏移")
+    run.add_argument("--p1-mode", choices=P1_MODES, default="off",
+                     help="P1 中间分片轻量化：off/skip_sampling/skip_output")
+    run.add_argument("--prefill-budget", type=int,
+                     default=int(SERVER_CONFIG["max_prefill_length"]),
+                     help="P1 使用的 --max-prefill-length；其余 V0.4 配置保持不变")
+    run.add_argument("--p1-long-only", action="store_true",
+                     help="P1 单独长请求基线：目标请求使用长输入，只跑 long_inputs=0 组")
     run.add_argument("--host", default=HOST)
     run.add_argument("--port", type=int, default=PORT)
     run.add_argument("--startup-timeout", type=float, default=240.0)

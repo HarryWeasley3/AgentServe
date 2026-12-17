@@ -122,8 +122,11 @@ def install(scheduler: Any, record: Record) -> None:
                    decoding=len(decode.running_reqs))
         else:
             batch = forward_input.batch
+            p1_skip = bool(getattr(batch, "p1_skip_output", False))
             record("schedule", phase=batch.phase, n=len(batch.reqs), dt=cost,
                    queued=pending(), decoding=len(decode.running_reqs),
+                   p1_skip=p1_skip,
+                   p1_skip_head=bool(getattr(batch, "p1_skip_head", False)),
                    reqs=[[int(req.uid), int(req.extend_len), int(req.cached_len),
                           int(req.device_len)] for req in batch.reqs])
         return forward_input
@@ -136,7 +139,8 @@ def install(scheduler: Any, record: Record) -> None:
         start = time.perf_counter()
         output = original_forward(forward_input)
         record("forward", phase=forward_input.batch.phase,
-               n=len(forward_input.batch.reqs), dt=time.perf_counter() - start)
+               n=len(forward_input.batch.reqs), dt=time.perf_counter() - start,
+               p1_skip=bool(getattr(forward_input.batch, "p1_skip_output", False)))
         return output
 
     scheduler._forward = forward
@@ -148,7 +152,8 @@ def install(scheduler: Any, record: Record) -> None:
             return original_process(last_data)
         batch = last_data[0].batch
         start = time.perf_counter()
-        record("process", phase=batch.phase, n=len(batch.reqs))
+        record("process", phase=batch.phase, n=len(batch.reqs),
+               p1_skip=bool(getattr(batch, "p1_skip_output", False)))
         output = original_process(last_data)
         record("sync", phase=batch.phase, n=len(batch.reqs), dt=time.perf_counter() - start)
         return output
@@ -254,6 +259,7 @@ def boot_facts(config: Any, engine: Any, torch_module: Any) -> dict[str, Any]:
         "max_running_req": int(config.max_running_req),
         "max_extend_tokens": int(config.max_extend_tokens),
         "cache_type": str(config.cache_type),
+        "p1_mode": os.environ.get("AGENTSERVE_P1_MODE", "off"),
         "dtype": str(config.dtype),
         "model_path": str(config.model_path),
         "page_table_shape": [int(item) for item in engine.page_table.shape],
