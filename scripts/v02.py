@@ -150,21 +150,6 @@ def wait_ready(proc, monitor, ready_path: Path, model: str, timeout: float = 900
     raise TimeoutError("启动超过 900 秒，请检查 server.log")
 
 
-def preflight_with_retry(uuid: str, attempts: int = 6, delay: float = 10.0) -> dict:
-    """共享服务器上显卡可能被他人短时占用，空闲检查失败时重试一段时间再放弃。"""
-    last: Exception | None = None
-    for index in range(attempts):
-        try:
-            return v01.preflight(uuid)
-        except RuntimeError as exc:
-            last = exc
-            print(f"[v02] 显卡空闲检查未通过（第 {index + 1}/{attempts} 次）：{exc}", flush=True)
-            if index + 1 < attempts:
-                time.sleep(delay)
-    assert last is not None
-    raise last
-
-
 def run_bench(sdir: Path, spec: dict, env: dict, timeout: float = 1800.0) -> int:
     sdir.mkdir(parents=True, exist_ok=True)
     v01.write_json(sdir / "spec.json", spec)
@@ -198,7 +183,7 @@ def run_profile(out: Path, name: str, profile: dict, model: str, uuid: str,
         "scenarios": {},
         "bench_ok": True,
     }
-    gpu = preflight_with_retry(uuid)
+    gpu = v01.check_gpu(uuid)
     info["gpu_before"] = gpu
     info["apps_before"] = v01.compute_apps(uuid)
     # 上一个 profile 服务退出后，监听端口上仍可能残留 TIME_WAIT 连接；不设
@@ -301,10 +286,9 @@ def run(out: Path, uuid: str, profile_names: list[str], trace: bool = False) -> 
     out.mkdir(parents=True, exist_ok=True)
     v01.verify_source(ROOT / "third_party" / "mini-sglang")
     commit = v01.verify_commit()
-    gpu = preflight_with_retry(uuid)
+    gpu = v01.check_gpu(uuid)
     env = v01.base_env(uuid)
-    # prepare 会加载 FlashInfer 算子并建立真实 CUDA 上下文，必须放在短暂子进程里完成；
-    # 否则本进程残留显存会被调度器的空闲检查判定为"显卡被占用"。
+    # 在子进程中完成算子自检，退出后释放 CUDA 上下文，避免影响基线测量。
     subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "v01.py"), "prepare",
          "--gpu", uuid, "--out", str(out)],

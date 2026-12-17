@@ -20,6 +20,7 @@ import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -666,6 +667,23 @@ class RecomputeTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_profile_records_load_and_proceeds_to_port_without_retry(self):
+        import v02
+
+        gpu = {"free_mib": 4096, "utilization_pct": 85}
+        with (
+            scratch_dir() as out,
+            mock.patch.object(v02.v01, "check_gpu", return_value=gpu) as probe,
+            mock.patch.object(v02.v01, "compute_apps", return_value=[{"pid": 42}]) as apps,
+            mock.patch.object(v02.time, "sleep") as sleep,
+            mock.patch.object(v02.socket, "socket", side_effect=RuntimeError("stop at port")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "stop at port"):
+                v02.run_profile(out, "radix", v02.PROFILES["radix"], "model", "GPU-test", {})
+        probe.assert_called_once_with("GPU-test")
+        apps.assert_called_once_with("GPU-test")
+        sleep.assert_not_called()
+
     def test_profiles_have_expected_scenarios(self):
         import v02
 

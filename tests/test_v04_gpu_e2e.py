@@ -226,7 +226,7 @@ def write_fixture_run(out: Path, run_name: str, *, rows: list[dict] | None = Non
     }
     (run_dir / "run.json").write_text(json.dumps(run_json), encoding="utf-8")
     (run_dir / "spec.json").write_text(json.dumps({
-        "preflight": {"verdict": {"ok": True}},
+        "plan_item": plan_item,
     }), encoding="utf-8")
     e2e.write_sha256sums(run_dir)
     return run_dir, rows, plan_item
@@ -388,46 +388,6 @@ class TestSSEParser(unittest.TestCase):
         parser = e2e.SSEParser(0.0)
         parser.feed(b"data: not-json\n", 1.0)
         self.assertTrue(any(ev["kind"] == "parse_error" for ev in parser.events))
-
-
-class TestPreflight(unittest.TestCase):
-    def good_gpu(self):
-        return {"uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004", "name": "RTX 4090",
-                "total_mib": 24564, "used_mib": 4, "free_mib": 24560,
-                "driver": "550.144.03", "utilization_pct": 0}
-
-    def good_card(self):
-        return {"uuid": "GPU-e4bfc7c6-f546-475b-0999-58541c9b1004",
-                "utilization.gpu": 0, "memory.used": 4, "processes": []}
-
-    def test_idle_gpu_passes(self):
-        verdict = e2e.strict_preflight(self.good_gpu(), [], self.good_card())
-        self.assertTrue(verdict["ok"], verdict["reasons"])
-
-    def test_busy_compute_apps_rejected(self):
-        apps = [{"pid": 1234, "name": "python", "used_mib": 7000}]
-        verdict = e2e.strict_preflight(self.good_gpu(), apps, self.good_card())
-        self.assertFalse(verdict["ok"])
-        self.assertTrue(any("计算进程" in r for r in verdict["reasons"]))
-
-    def test_used_memory_or_utilization_rejected(self):
-        gpu = self.good_gpu()
-        gpu["used_mib"] = 9000
-        gpu["utilization_pct"] = 50
-        verdict = e2e.strict_preflight(gpu, [], self.good_card())
-        self.assertFalse(verdict["ok"])
-        self.assertGreaterEqual(len(verdict["reasons"]), 2)
-
-    def test_gpustat_processes_or_missing_card_rejected(self):
-        card = dict(self.good_card())
-        card["processes"] = [{"pid": 1}]
-        self.assertFalse(e2e.strict_preflight(self.good_gpu(), [], card)["ok"])
-        self.assertFalse(e2e.strict_preflight(self.good_gpu(), [], None)["ok"])
-
-    def test_bad_uuid_rejected(self):
-        gpu = self.good_gpu()
-        gpu["uuid"] = "0"
-        self.assertFalse(e2e.strict_preflight(gpu, [], self.good_card())["ok"])
 
 
 class TestPlan(unittest.TestCase):
@@ -1330,7 +1290,7 @@ class TestRunPlanArtifact(unittest.TestCase):
             long_max_tokens=3150, patterns=patterns,
             midstream_delay_ms=60, head_delay_ms=30,
             only_long_inputs=only, host="127.0.0.1", port=1919,
-            startup_timeout=1.0, pilot=pilot, continue_if_busy=False,
+            startup_timeout=1.0, pilot=pilot,
         )
         return e2e.Driver(args), out
 
@@ -1452,6 +1412,26 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
         }
         return driver, item, prompts, out
 
+    def test_gpu_load_is_recorded_and_visibility_still_enforced(self):
+        with WorkspaceTempDir() as tmp:
+            driver, item, prompts, out = self._driver(tmp)
+            gpu = {"uuid": self.UUID, "used_mib": 20000, "free_mib": 4564,
+                   "utilization_pct": 80}
+            apps = [{"pid": 42, "used_mib": 19990}]
+            with (
+                mock.patch.object(e2e, "_sample_gpu", return_value=(gpu, apps)),
+                mock.patch.object(e2e, "check_gpu_visibility",
+                                  return_value={"ok": False, "errors": ["wrong device"]}),
+                mock.patch.object(e2e.subprocess, "Popen") as launch,
+            ):
+                result = driver.run_one(item, prompts, 0)
+            self.assertEqual(result["status"], "failed_gpu_visibility")
+            launch.assert_not_called()
+            spec = json.loads((out / result["run_name"] / "spec.json").read_text(encoding="utf-8"))
+            self.assertEqual(spec["gpu_before"], gpu)
+            self.assertEqual(spec["apps_before"], apps)
+            self.assertNotIn("preflight", spec)
+
     def test_signal_handler_raises_keyboard_interrupt(self):
         with self.assertRaises(KeyboardInterrupt):
             e2e._raise_on_signal(e2e.signal.SIGTERM, None)
@@ -1462,8 +1442,6 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
             proc = FakeProc(poll_value=None, pid=555)
             cleanup = {"pid": 555, "pgid": 555, "group_empty": True, "forced": False}
             with (
-                mock.patch.object(e2e, "collect_gpu_state",
-                                  return_value={"verdict": {"ok": True}}),
                 mock.patch.object(e2e, "check_gpu_visibility",
                                   return_value={"ok": True, "errors": []}),
                 mock.patch.object(e2e, "check_port_free",
@@ -1509,8 +1487,6 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
             proc = FakeProc(poll_value=None, pid=555)
             cleanup = {"pid": 555, "pgid": 555, "group_empty": True, "forced": False}
             with (
-                mock.patch.object(e2e, "collect_gpu_state",
-                                  return_value={"verdict": {"ok": True}}),
                 mock.patch.object(e2e, "check_gpu_visibility",
                                   return_value={"ok": True, "errors": []}),
                 mock.patch.object(e2e, "check_port_free",
@@ -1539,18 +1515,13 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
 
 
 class TestStopPolicy(unittest.TestCase):
-    def test_cleanup_or_visibility_failure_stops_but_busy_can_continue(self):
+    def test_cleanup_visibility_or_port_failure_stops(self):
         self.assertTrue(e2e.should_stop_after_result(
-            {"status": "failed", "validation": {"cleanup_released": False}}, False))
-        self.assertTrue(e2e.should_stop_after_result(
-            {"status": "done", "validation": {"cleanup_released": True}},
-            False) is False)
-        self.assertTrue(e2e.should_stop_after_result(
-            {"status": "blocked_gpu_busy"}, False))
+            {"status": "failed", "validation": {"cleanup_released": False}}))
         self.assertFalse(e2e.should_stop_after_result(
-            {"status": "blocked_gpu_busy"}, True))
-        self.assertTrue(e2e.should_stop_after_result(
-            {"status": "failed_gpu_visibility", "validation": {}}, False))
+            {"status": "done", "validation": {"cleanup_released": True}}))
+        for status in ("failed_gpu_visibility", "failed_port_in_use"):
+            self.assertTrue(e2e.should_stop_after_result({"status": status}))
 
     def test_run_stops_subsequent_items_after_cleanup_failure(self):
         with WorkspaceTempDir() as tmp:

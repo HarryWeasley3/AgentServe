@@ -54,9 +54,6 @@ REV = "c1899de289a04d12100db370d81485cdf75e47ca"
 WEIGHT_SHA256 = "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"
 MINISGL_COMMIT = "9a91cfafe754aa85daee49998176275667eb58f2"
 
-# 严格空闲判据：任何计算进程、显存占用超过阈值或 GPU 有利用率都拒绝启动。
-MAX_IDLE_USED_MIB = 512
-MIN_IDLE_FREE_MIB = 8192
 TOPOLOGIES = ("shared", "split")
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
@@ -343,38 +340,8 @@ class SSEParser:
 
 
 # ---------------------------------------------------------------------------
-# GPU 空闲判定与服务器命令构造（纯函数，可离线单测）
+# 服务器命令构造（纯函数，可离线单测）
 # ---------------------------------------------------------------------------
-
-def strict_preflight(gpu: dict[str, Any], compute_apps: list[dict[str, Any]],
-                     gpustat_card: dict[str, Any] | None,
-                     max_used_mib: int = MAX_IDLE_USED_MIB,
-                     min_free_mib: int = MIN_IDLE_FREE_MIB) -> dict[str, Any]:
-    """严格空闲判定：计算进程必须为空、已用显存低于阈值、无利用率。"""
-    reasons: list[str] = []
-    if not UUID_RE.fullmatch(str(gpu.get("uuid", ""))):
-        reasons.append("GPU UUID 格式非法")
-    if int(gpu.get("used_mib", 1 << 30)) > max_used_mib:
-        reasons.append(f"已用显存 {gpu.get('used_mib')} MiB > {max_used_mib} MiB")
-    if int(gpu.get("free_mib", 0)) < min_free_mib:
-        reasons.append(f"空闲显存 {gpu.get('free_mib')} MiB < {min_free_mib} MiB")
-    if int(gpu.get("utilization_pct", 100)) != 0:
-        reasons.append(f"利用率 {gpu.get('utilization_pct')}% != 0")
-    if compute_apps:
-        reasons.append(f"存在 {len(compute_apps)} 个计算进程")
-    if gpustat_card is not None:
-        util = gpustat_card.get("utilization.gpu")
-        if util is not None and int(util) != 0:
-            reasons.append(f"gpustat 利用率 {util}% != 0")
-        if int(gpustat_card.get("memory.used", 0)) > max_used_mib:
-            reasons.append(f"gpustat 已用显存 {gpustat_card.get('memory.used')} MiB > {max_used_mib} MiB")
-        procs = gpustat_card.get("processes") or []
-        if procs:
-            reasons.append(f"gpustat 列出 {len(procs)} 个进程")
-    else:
-        reasons.append("gpustat 未找到指定显卡")
-    return {"ok": not reasons, "reasons": reasons}
-
 
 def build_server_command(python_exe: str, server_script: str, model_path: str,
                          topology: str, config: dict[str, Any] | None = None) -> list[str]:
@@ -519,11 +486,9 @@ def classify_run_status(failure: str | None, contaminated: bool,
     return "done"
 
 
-def should_stop_after_result(result: dict[str, Any], continue_if_busy: bool) -> bool:
+def should_stop_after_result(result: dict[str, Any]) -> bool:
     """资源释放失败、GPU 可见性异常或端口占用后停止后续实验。"""
     status = result.get("status")
-    if status == "blocked_gpu_busy":
-        return not continue_if_busy
     if status in ("failed_gpu_visibility", "failed_port_in_use"):
         return True
     validation = result.get("validation") or {}
@@ -602,31 +567,6 @@ def nvidia_compute_apps(uuid: str) -> list[dict[str, Any]]:
             pid, name, used = [item.strip() for item in line.split(",", 2)]
             apps.append({"pid": int(pid), "name": name, "used_mib": int(used)})
     return apps
-
-
-def gpustat_card(uuid: str) -> dict[str, Any] | None:
-    candidates = [str(VENV / "bin" / "gpustat"), shutil.which("gpustat") or ""]
-    for exe in candidates:
-        if not exe or not Path(exe).exists():
-            continue
-        try:
-            out = check_output([exe, "--json"], timeout=15.0)
-            cards = json.loads(out).get("gpus", [])
-        except Exception:
-            continue
-        for card in cards:
-            if str(card.get("uuid", "")).lower() == uuid.lower():
-                return card
-    return None
-
-
-def collect_gpu_state(uuid: str) -> dict[str, Any]:
-    gpu = nvidia_gpu_row(uuid)
-    apps = nvidia_compute_apps(uuid)
-    card = gpustat_card(uuid)
-    verdict = strict_preflight(gpu, apps, card)
-    return {"t_unix": time.time(), "gpu": gpu, "compute_apps": apps,
-            "gpustat": card, "verdict": verdict}
 
 
 def own_descendant_pids(root_pid: int) -> set[int]:
@@ -1507,19 +1447,15 @@ class Driver:
             "prompts": self.write_prompt_spec(prompts),
             "started_unix": time.time(),
         }
-        pre = collect_gpu_state(self.uuid)
-        spec["preflight"] = pre
+        # 保留启动前的资源快照，GPU 分配由调用方负责。
+        gpu, apps = _sample_gpu(self.uuid)
+        spec["gpu_before"] = gpu
+        spec["apps_before"] = apps
         write_json(run_dir / "spec.json", spec)
         run_result: dict[str, Any] = {
             "run_name": run_name, "plan_item": item, "status": "started",
             "started_unix": time.time(), "validation": {}, "errors": [],
         }
-        if not pre["verdict"]["ok"]:
-            run_result["status"] = "blocked_gpu_busy"
-            run_result["errors"] = pre["verdict"]["reasons"]
-            run_result["finished_unix"] = time.time()
-            write_json(run_dir / "run.json", run_result)
-            return run_result
 
         env = self._script_env()
         visibility = check_gpu_visibility(
@@ -2126,7 +2062,7 @@ class Driver:
             print(json.dumps({"run": result["run_name"], "status": result["status"],
                               "errors": result.get("errors", [])[:2]}, ensure_ascii=False),
                   flush=True)
-            if should_stop_after_result(result, bool(self.args.continue_if_busy)):
+            if should_stop_after_result(result):
                 blocked = True
         plan_payload["executed_items"] = executed_items
         plan_payload["unexecuted_items"] = [
@@ -2416,14 +2352,6 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
                 int(ev["tok"]) for ev in sched
                 if ev.get("e") == "token" and ev.get("uid") == target["uid"]
             ]
-        preflight_ok = False
-        spec_path = run_dir / "spec.json"
-        if spec_path.exists():
-            try:
-                preflight_ok = bool(json.loads(spec_path.read_text(encoding="utf-8"))
-                                    .get("preflight", {}).get("verdict", {}).get("ok"))
-            except Exception:
-                preflight_ok = False
         record = {
             "run_name": run["run_name"],
             "status": run.get("status"),
@@ -2460,7 +2388,6 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
             "evict_count": evicts,
             "cache_event_count": len(caches),
             "worker_files": sorted(p.name for p in (run_dir / "workers").glob("*.jsonl")),
-            "preflight_ok": preflight_ok,
         }
         runs.append(record)
         total_bad_lines += local_bad
@@ -2763,12 +2690,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--port", type=int, default=PORT)
     run.add_argument("--startup-timeout", type=float, default=240.0)
     run.add_argument("--pilot", action="store_true", help="只做 1 次重复的最小验证")
-    run.add_argument("--continue-if-busy", action="store_true")
     ana = sub.add_parser("analyze", help="只读校验输入目录并写入新的分析目录")
     ana.add_argument("--in", dest="input", required=True, help="原始结果目录")
     ana.add_argument("--out", required=True, help="新的分析输出目录（不能已存在，也不能位于输入目录内）")
-    sta = sub.add_parser("status", help="只检查 GPU 占用，不启动服务")
-    sta.add_argument("--gpu", required=True)
     return parser
 
 
@@ -2776,10 +2700,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "analyze":
         return analyze(Path(args.input), Path(args.out))
-    if args.command == "status":
-        state = collect_gpu_state(args.gpu)
-        print(json.dumps(state, ensure_ascii=False, indent=2))
-        return 0 if state["verdict"]["ok"] else 2
     if not UUID_RE.fullmatch(args.gpu):
         raise SystemExit("必须显式提供 nvidia-smi 中的 GPU UUID（GPU-...）")
     driver = Driver(args)

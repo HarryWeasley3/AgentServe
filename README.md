@@ -87,6 +87,8 @@ printf '%s  %s\n' "$digest" "$archive" | sha256sum -c - &&
 
 默认运行 `python scripts/workflow.py` 只进行 CPU 验收。运行单卡验收前，确认本地与 GitHub main 同步、实验室单卡授权有效。核对 `gpustat` 和 `nvidia-smi` 的输出，再把示例中的占位符替换为获授权的完整 UUID。显卡编号可能变化，请勿只凭编号选择。
 
+V0.1、V0.2 和 V0.4 由调用方在启动前确认 GPU 分配、预约和占用情况。实验脚本记录显卡状态，保留单卡可见性与清理验证，不根据显存、利用率或已有进程决定能否启动。
+
 ```powershell
 ssh -F .local/ssh_config -o ForwardAgent=no -o StrictHostKeyChecking=yes agentserve-server "gpustat && nvidia-smi -L && nvidia-smi"
 python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -96,9 +98,9 @@ python scripts/workflow.py --v01-gpu GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 工作流先核对版本并完成两端 CPU 测试。通过后在服务器个人目录创建唯一的结果目录，依次运行以下三个阶段。任一阶段失败都会停止后续任务，正常返回时会通过 SCP 回传已有日志，核对文件列表、SHA256、提交号和退出码。SSH 中断时须先检查任务和资源是否仍在运行，再按上文的 `--fetch` 方法取回结果，不能直接判定测试通过。
 
-- `env` 使用已安装的 CPython 3.12 在 `.venv-v01` 建立独立环境，支持系统或 uv 管理的解释器。首次创建可用 `AGENTSERVE_PYTHON` 指定 3.12 路径。部署期间禁止自动下载解释器，版本不符时停止并保留现场。实际补丁版本和依赖清单见 `env.json` 与 `dependencies.txt`。实验机的同名命令只输出进程列表，脚本在独立环境中安装 `gpustat==1.1.1` 读取 JSON。每次启动算子测试和推理前，要求指定卡上无计算进程、利用率为零且空闲显存至少 8 GiB。
+- `env` 使用已安装的 CPython 3.12 在 `.venv-v01` 建立独立环境，支持系统或 uv 管理的解释器。首次创建可用 `AGENTSERVE_PYTHON` 指定 3.12 路径。部署期间禁止自动下载解释器，版本不符时停止并保留现场。实际补丁版本和依赖清单见 `env.json` 与 `dependencies.txt`。
 - `prepare` 验证单卡 UUID、BF16 矩阵乘法以及 FlashInfer RMSNorm 和 SiLU 的数值结果，随后从缓存或默认镜像 `https://hf-mirror.com` 读取固定修订的 Qwen3-0.6B，校验权重 SHA256 和模型配置。
-- `run` 复核准备记录和权重，只监听 `127.0.0.1:1919`，执行三组串行的两轮对话。每次启动 GPU 阶段前均检查指定显卡，要求至少 8 GiB 空闲显存。结束时只停止本次创建的进程组。若存在新增计算进程或整卡占用高于启动前 512 MiB 以上，结果需人工复核，不能据此判定其他用户的进程属于本项目。
+- `run` 复核准备记录和权重，只监听 `127.0.0.1:1919`，执行三组串行的两轮对话。结束时只停止本次创建的进程组。若存在新增计算进程或整卡占用高于启动前 512 MiB 以上，结果需人工复核，不能据此判定其他用户的进程属于本项目。
 
 结果保存在 `results/returned/v01-server-<UTC 时间>-<后缀>/`。各阶段的 `*.remote.log`、`*.exit` 可用于定位失败。成功时还应检查 `env.json`、`prepare.json`、`responses.jsonl`、`server.log` 和 `cleanup.json`。`gpu.csv` 依次记录时间、总显存、已用显存、空闲显存（MiB）和 GPU 利用率（%），包含整卡其他进程的影响。原始结果不提交。
 

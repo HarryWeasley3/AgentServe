@@ -97,6 +97,7 @@ def gpu_row(uuid, query="uuid,name,memory.total,memory.used,memory.free,driver_v
 
 
 def check_gpu(uuid):
+    """核对设备身份并记录整卡读数，GPU 分配由调用方负责。"""
     if not UUID_RE.fullmatch(uuid):
         raise ValueError("需要显式提供 nvidia-smi 中的 GPU UUID")
     uuid_seen, name, total, used, free, driver, utilization = gpu_row(uuid)
@@ -105,22 +106,6 @@ def check_gpu(uuid):
     return {"uuid": uuid_seen, "name": name, "total_mib": int(total),
             "used_mib": int(used), "free_mib": int(free), "driver": driver,
             "utilization_pct": int(utilization)}
-
-
-def preflight(uuid):
-    # 实验机的同名命令输出进程列表。固定使用独立环境的 JSON 接口，不记录用户信息。
-    cards = json.loads(check_output([str(VENV / "bin" / "gpustat"), "--json"]))["gpus"]
-    card = next((c for c in cards if c["uuid"].lower() == uuid.lower()), None)
-    if card is None:
-        raise RuntimeError("gpustat 未找到指定显卡")
-    gpu = check_gpu(uuid)
-    print("GPU", gpu, flush=True)
-    if gpu["free_mib"] < 8 * 1024:
-        raise RuntimeError(f"显存不足：{gpu['free_mib']} MiB 空闲")
-    # gpustat 也列出常驻的显示服务，用 nvidia-smi 的计算进程列表判断是否有其他任务。
-    if card.get("utilization.gpu") != 0 or gpu["utilization_pct"] or compute_apps(uuid):
-        raise RuntimeError("无法确认指定显卡空闲，请重新核对资源占用")
-    return gpu
 
 
 def compute_apps(uuid):
@@ -204,7 +189,7 @@ def env_install(out, uuid):
     check("nvidia-smi", "--version", env=env)
     py = ensure_venv(env)
     check("uv", "pip", "install", "--python", py, "-e", "third_party/mini-sglang", *PINS,
-          "ninja", "gpustat==1.1.1", env=env)
+          "ninja", env=env)
     with (out / "dependencies.txt").open("w") as dep:
         subprocess.run(["uv", "pip", "freeze", "--python", py], stdout=dep, env=env, check=True)
     check("uv", "pip", "check", "--python", py, env=env)
@@ -277,7 +262,7 @@ def smoke_ops(uuid):
 
 
 def prepare(out, uuid):
-    gpu = preflight(uuid)
+    gpu = check_gpu(uuid)
     ops = smoke_ops(uuid)
     from huggingface_hub import snapshot_download
 
@@ -399,7 +384,7 @@ def prepared_model(out, uuid):
 
 def run(out, uuid):
     model = prepared_model(out, uuid)
-    gpu = preflight(uuid)
+    gpu = check_gpu(uuid)
     env = base_env(uuid)
     # 在短生命周期进程内验证，以免监控进程一直持有 CUDA 上下文。
     check(sys.executable, "-c", "import sys; from scripts.v01 import visible_device; "

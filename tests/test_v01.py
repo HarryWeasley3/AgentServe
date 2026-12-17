@@ -123,26 +123,21 @@ class DeploymentTests(unittest.TestCase):
                 v01.main()
             execute.assert_called_once()
 
-    def test_preflight_rejects_wrong_device_and_low_memory(self):
-        with patch.object(v01, "check_output") as probe, patch.object(v01, "check_gpu") as gpu, \
-                patch("sys.stdout", new_callable=io.StringIO):
-            probe.return_value = '{"gpus": []}'
-            with self.assertRaisesRegex(RuntimeError, "gpustat"):
-                v01.preflight(GPU)
-            probe.assert_called_once_with([str(v01.VENV / "bin" / "gpustat"), "--json"])
-            gpu.assert_not_called()
-            probe.return_value = json.dumps({"gpus": [{"uuid": GPU}]})
-            gpu.return_value = {"free_mib": 8191}
-            with self.assertRaisesRegex(RuntimeError, "显存不足"):
-                v01.preflight(GPU)
-            gpu.return_value = {"free_mib": 24000, "utilization_pct": 0}
-            probe.return_value = json.dumps({"gpus": [{"uuid": GPU, "utilization.gpu": 0}]})
-            with patch.object(v01, "compute_apps", return_value=[{"pid": 123}]) as apps:
-                with self.assertRaisesRegex(RuntimeError, "空闲"):
-                    v01.preflight(GPU)
-                apps.return_value = []
-                self.assertEqual(v01.preflight(GPU), gpu.return_value)
-                apps.assert_called_with(GPU)
+    def test_prepare_records_load_without_blocking_smoke_ops(self):
+        row = f"{GPU}, RTX 4090, 24564, 20000, 4564, 550, 80"
+        with patch.object(v01, "check_output", return_value=row) as probe, \
+                patch.object(v01, "smoke_ops", side_effect=RuntimeError("stop at smoke")) as smoke:
+            with self.assertRaisesRegex(RuntimeError, "stop at smoke"):
+                v01.prepare(Path("."), GPU)
+            smoke.assert_called_once_with(GPU)
+            probe.assert_called_once()
+            self.assertEqual(probe.call_args.args[0][:3], ["nvidia-smi", "-i", GPU])
+
+    def test_gpu_snapshot_rejects_wrong_device(self):
+        row = f"{GPU}, RTX 4090, 24564, 0, 24564, 550, 0"
+        with patch.object(v01, "check_output", return_value=row):
+            with self.assertRaisesRegex(RuntimeError, "UUID"):
+                v01.check_gpu(GPU.replace("12345678", "00000000"))
 
     def test_visible_device_checks_uuid_and_count(self):
         torch = Mock()
