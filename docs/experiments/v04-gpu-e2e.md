@@ -53,7 +53,7 @@ Mini-SGLang 默认使用 `--num-tokenizer 0`（`share_tokenizer=true`）。在�
 | `GPU-ff2cb6ea-59ac-f3f4-b959-4e25b48156d0` | 16298 / 7914 | 100% | 1918868 `/home/jq/anaconda3/envs/myrec/bin/python` 8838；2195507 `/home/lj/anaconda3/envs/recbole/bin/python` 7438 |
 | `GPU-e4bfc7c6-f546-475b-0999-58541c9b1004` | 9018 / 15194 | 100% | 2221296 `/home/wlz/anaconda3/envs/clip-kd/bin/python` 1530；2252672 `/home/lj/anaconda3/envs/recbole/bin/python` 7466 |
 
-准备稿阶段当时**没有上传运行脚本到服务器启动服务，也没有产生任何 V0.4 GPU 结果目录**；该阶段文档不提供 `first_content-C0`、`first_chunk-C0`、`V-C1`、`E2E`、`TPOT`、长输入 encode 期间最大交付间隔、缓存命中或淘汰、GPU 占用等实际测量值，也不对 shared 与 split 的优劣作任何结论。`scripts/v04_probe.py`、`scripts/v04_server.py`、`scripts/v04_gpu_e2e.py` 和 `tests/test_v04_gpu_e2e.py` 已在本地通过静态编译与标准库 unittest（预检移除前 78 项、当前 74 项全部通过，覆盖上游真实 SSE 计数、steps_delta 与 TPOT、坏 JSON 与 scheduler audit、进程组清理、端口与 ready 归属、provenance 拒绝场景、warmup/key 隔离、计划与执行一致、输出等价门禁、只读 analyze、配置偏离和 SHA256SUMS）；这些测试只验证离线工具逻辑，**没有覆盖真实服务启动、HTTP/GPU、真实上游导入、真实 token/overlap 计数或完整 run 端到端**，不能替代 GPU 实验。
+准备稿阶段当时**没有上传运行脚本到服务器启动服务，也没有产生任何 V0.4 GPU 结果目录**；该阶段文档不提供 `first_content-C0`、`first_chunk-C0`、`V-C1`、`E2E`、`TPOT`、长输入 encode 期间最大交付间隔、缓存命中或淘汰、GPU 占用等实际测量值，也不对 shared 与 split 的优劣作任何结论。`scripts/v04_probe.py`、`scripts/v04_server.py`、`scripts/v04_gpu_e2e.py` 和 `tests/test_v04_gpu_e2e.py` 已在本地通过静态编译与标准库 unittest（输出等价门禁审核提交 78 项、负对照修正提交 75 项、当前 75 项全部通过，覆盖上游真实 SSE 计数、steps_delta 与 TPOT、坏 JSON 与 scheduler audit、进程组清理、端口与 ready 归属、provenance 拒绝场景、warmup/key 隔离、计划与执行一致、输出等价门禁、只读 analyze、配置偏离和 SHA256SUMS）；这些测试只验证离线工具逻辑，**没有覆盖真实服务启动、HTTP/GPU、真实上游导入、真实 token/overlap 计数或完整 run 端到端**，不能替代 GPU 实验。
 
 ## 6. 空闲卡上的执行步骤（准备稿历史命令）
 

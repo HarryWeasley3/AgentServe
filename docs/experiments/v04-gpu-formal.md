@@ -97,6 +97,19 @@ batch = (
 
   其中 \(\Delta t_i\) 是相邻有效内容交付间隔，\(\tau\) 是允许间隔。阈值必须在下一轮实验前固定，并同时报告多个阈值/灵敏度，不能事后挑选对 Split 有利的数值。
 
+### 4.5 负对照修正后的短期 pilot（2026-12-17）
+
+在根因准备审核通过后，按审核建议执行了 `--pilot --only-long-inputs both --patterns midstream`，使用修正后的负对照路径。结果目录为 `results/v04-gpu-e2e-negctl-pilot-20261217T045153Z`；4 个 item 全部 `status=done`、`gates_ok=true`、无坏 JSON 和清理失败。
+
+| 组 | 目标 first_content p50 | TPOT p50 | max_gap p50 |
+| --- | ---: | ---: | ---: |
+| shared long0 negative_control | 45.17 ms | 6.97 ms | - |
+| split long0 negative_control | 45.30 ms | 6.63 ms | - |
+| shared long1 midstream | 46.53 ms | 11.36 ms | 34.97 ms |
+| split long1 midstream | 47.49 ms | 9.89 ms | 34.43 ms |
+
+负对照与 Midstream 的首内容时延已收敛到约 45–47 ms；此前正式数据中约 20 ms 对 46–48 ms 的差异不能归因于长输入。Shared 的 Midstream 目标逐 token 间隔仍出现第一次约 20 ms 卡顿，随后第二次约 35 ms；Split 仍有第二次约 34 ms 卡顿但没有第一次。该 pilot 只用于验证负对照修正，不代表完整 A/B/C/D 根因实验已经完成。
+
 ## 5. 下一步（暂不开发优化算法）
 
 1. 补齐正式实验记录、78/322 测试记录与逐 token 分析（本文档及进度文档）。
