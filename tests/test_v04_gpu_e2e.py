@@ -51,6 +51,7 @@ def make_client_row(uid: int, kind: str, key: str, input_len: int,
                     max_tokens: int, *, delta: int | None = None,
                     content_chunks: int | None = None,
                     text_sha256: str | None = "0123456789abcdef",
+                    text: str = "",
                     warmup: bool = False, warmup_index: int = 0,
                     warmup_key: str | None = None, topology: str = "shared",
                     long_inputs: int = 1, pattern: str = "midstream",
@@ -83,8 +84,8 @@ def make_client_row(uid: int, kind: str, key: str, input_len: int,
         "finish_reasons": ["stop"],
         "steps_delta": delta,
         "max_tokens": max_tokens,
-        "text": "",
-        "text_chars": 0,
+        "text": text,
+        "text_chars": len(text),
         "text_sha256": text_sha256,
         "tpot_ms": tpot_ms,
         "tpot_basis": "first_last_content_chunk_over_content_chunks_minus_one",
@@ -138,6 +139,7 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 
 def build_fixture_rows(*, long_inputs: int = 1, target_delta: int = -1,
                        long_delta: int = 0, target_hash: str = "0123456789abcdef",
+                       target_text: str = "",
                        topology: str = "shared", pattern: str = "midstream",
                        target_content_chunks: int | None = None) -> list[dict]:
     rows = [
@@ -148,7 +150,8 @@ def build_fixture_rows(*, long_inputs: int = 1, target_delta: int = -1,
                         warmup=True, warmup_index=1, topology=topology,
                         long_inputs=long_inputs, pattern=pattern),
         make_client_row(1, "target", "abc", 10, 12, delta=target_delta,
-                        text_sha256=target_hash, content_chunks=target_content_chunks,
+                        text_sha256=target_hash, text=target_text,
+                        content_chunks=target_content_chunks,
                         topology=topology, pattern=pattern),
     ]
     if long_inputs:
@@ -1177,6 +1180,68 @@ class TestSummaryAndAnalyze(unittest.TestCase):
             self.assertIn("target text_sha256 mismatch",
                           " ".join(group["output_equivalence_reasons"]))
             self.assertFalse(summary["gates_ok"])
+
+    def test_engine_tokens_allow_only_trailing_client_ack_omission(self):
+        with WorkspaceTempDir() as tmp:
+            out = Path(tmp)
+            for topology, order in (("shared", 0), ("split", 2)):
+                full_rows = build_fixture_rows(
+                    target_delta=0, target_content_chunks=12,
+                    target_hash="ffffffffffffffff", target_text="full",
+                    topology=topology, pattern="midstream")
+                short_rows = build_fixture_rows(
+                    target_delta=-1, target_content_chunks=11,
+                    target_hash="1111111111111111", target_text="ful",
+                    topology=topology, pattern="midstream")
+                write_fixture_run(out, f"0{order}_{topology}_1_midstream_r0",
+                                  rows=full_rows, order_index=order,
+                                  topology=topology)
+                write_fixture_run(out, f"0{order + 1}_{topology}_1_midstream_r1",
+                                  rows=short_rows, order_index=order + 1,
+                                  topology=topology)
+            summary = e2e.summarize(out)
+            group = summary["groups"]["shared:long1:midstream"]
+            self.assertTrue(group["output_equivalence_ok"],
+                            group["output_equivalence_reasons"])
+            self.assertTrue(summary["cross_topology_output_equivalence_ok"])
+            self.assertTrue(summary["gates_ok"], summary["gate_failures"])
+            self.assertIn(
+                "01_shared_1_midstream_r1",
+                group["output_equivalence"]["client"]["allowed_tail_missing_runs"])
+
+    def test_engine_token_mismatch_is_not_masked_by_identical_client_text(self):
+        with WorkspaceTempDir() as tmp:
+            out = Path(tmp)
+            run_dir, _, _ = write_fixture_run(
+                out, "01_shared_1_midstream_r0", order_index=0)
+            write_fixture_run(out, "02_shared_1_midstream_r1", order_index=1)
+            path = run_dir / "scheduler.jsonl"
+            events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            target_event = next(ev for ev in events
+                                if ev.get("e") == "token" and ev.get("uid") == 1)
+            target_event["tok"] = 999
+            write_jsonl(path, events)
+            summary = e2e.summarize(out)
+            group = summary["groups"]["shared:long1:midstream"]
+            self.assertFalse(group["output_equivalence_ok"])
+            self.assertIn("target engine token sequence mismatch",
+                          " ".join(group["output_equivalence_reasons"]))
+
+    def test_client_text_difference_must_be_a_trailing_prefix(self):
+        with WorkspaceTempDir() as tmp:
+            out = Path(tmp)
+            full_rows = build_fixture_rows(
+                target_delta=0, target_content_chunks=12,
+                target_hash="ffffffffffffffff", target_text="full")
+            bad_rows = build_fixture_rows(
+                target_delta=-1, target_content_chunks=11,
+                target_hash="1111111111111111", target_text="bad")
+            write_fixture_run(out, "01_shared_1_midstream_r0", rows=full_rows, order_index=0)
+            write_fixture_run(out, "02_shared_1_midstream_r1", rows=bad_rows, order_index=1)
+            summary = e2e.summarize(out)
+            group = summary["groups"]["shared:long1:midstream"]
+            self.assertFalse(group["output_equivalence_ok"])
+            self.assertIn("not a strict prefix", " ".join(group["output_equivalence_reasons"]))
 
     def test_missing_target_hash_is_not_default_consistent(self):
         with WorkspaceTempDir() as tmp:

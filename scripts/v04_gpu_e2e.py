@@ -2187,6 +2187,174 @@ def load_jsonl_strict(path: Path) -> dict[str, Any]:
     return result
 
 
+def _engine_token_equivalence(valid: list[dict[str, Any]]) -> tuple[bool, list[str], dict[str, Any]]:
+    """Check that target UID token events are identical across valid runs."""
+    sequences: dict[str, list[int]] = {}
+    missing: list[str] = []
+    for record in valid:
+        run_name = record.get("run_name")
+        target = record.get("target")
+        target_uid = target.get("uid") if isinstance(target, dict) else None
+        token_ids = record.get("target_token_ids")
+        if (not isinstance(target_uid, int) or not isinstance(token_ids, list)
+                or not token_ids):
+            missing.append(run_name)
+            continue
+        sequences[run_name] = [int(token_id) for token_id in token_ids]
+    unique = sorted({tuple(seq) for seq in sequences.values()})
+    reasons: list[str] = []
+    if not valid:
+        reasons.append("no valid runs")
+    if missing:
+        reasons.append(f"missing target engine token sequence: {missing}")
+    if len(unique) > 1:
+        reasons.append(f"target engine token sequence mismatch: {unique}")
+    return bool(valid) and not missing and len(unique) == 1, reasons, {
+        "criterion": "same ordered scheduler target token ID sequence within group",
+        "token_ids_by_run": sequences,
+        "unique_sequences": [list(seq) for seq in unique],
+        "missing_runs": missing,
+    }
+
+
+def _client_text_equivalence(valid: list[dict[str, Any]]) -> tuple[bool, list[str], dict[str, Any]]:
+    """Check client-visible target text while allowing the known final-ack omission.
+
+    The engine-side token sequence is checked separately. At the client boundary
+    one trailing ack may be missing under the default overlap schedule; the
+    visible text must then be a prefix of the full client text and the run must
+    carry the normal ``steps_delta=-1`` evidence. Any other difference fails.
+    """
+    reasons: list[str] = []
+    if not valid:
+        return False, ["no valid runs"], {}
+    targets = [record.get("target") for record in valid]
+    if any(not isinstance(target, dict) for target in targets):
+        reasons.append("missing target record")
+        return False, reasons, {}
+    hashes = sorted({target.get("text_sha256") for target in targets
+                     if target.get("text_sha256")})
+    hash_missing = [
+        record.get("run_name") for record in valid
+        if not (record.get("target") or {}).get("text_sha256")
+    ]
+    content_tokens = sorted({
+        target.get("content_tokens") for target in targets
+        if target.get("content_tokens") is not None
+    })
+    token_missing = [
+        record.get("run_name") for record in valid
+        if (record.get("target") or {}).get("content_tokens") is None
+    ]
+    if hash_missing:
+        reasons.append(f"missing target text_sha256: {hash_missing}")
+    if token_missing:
+        reasons.append(f"missing target content_tokens: {token_missing}")
+    if hash_missing or token_missing:
+        return False, reasons, {}
+
+    hash_mismatch = len(hashes) > 1
+    tokens_equal = len(content_tokens) <= 1
+    allowed_tail_missing: list[str] = []
+    client_text_differences: list[dict[str, Any]] = []
+    prefix_ok = True
+
+    if not hash_mismatch and tokens_equal:
+        return True, reasons, {
+            "criterion": "same client-visible target text and content chunk count; "
+                         "one trailing ack may be omitted only with steps_delta=-1 "
+                         "and a prefix client text",
+            "hashes": hashes,
+            "content_tokens": content_tokens,
+            "missing_hash_runs": hash_missing,
+            "missing_token_count_runs": token_missing,
+            "hash_mismatch": False,
+            "allowed_tail_missing_runs": [],
+            "client_text_differences": [],
+        }
+
+    if not hash_mismatch:
+        reasons.append(f"target content_tokens missing/mismatch: {content_tokens} "
+                       f"missing={token_missing}")
+        return False, reasons, {}
+    if tokens_equal:
+        reasons.append(f"target text_sha256 mismatch: {hashes}")
+        return False, reasons, {}
+    if len(content_tokens) != 2 or content_tokens[-1] - content_tokens[-2] != 1:
+        reasons.append(f"only one trailing content chunk may be omitted: {content_tokens}")
+        return False, reasons, {}
+
+    full_count, short_count = content_tokens[-1], content_tokens[-2]
+    full = [record for record in valid
+            if (record.get("target") or {}).get("content_tokens") == full_count]
+    short = [record for record in valid
+             if (record.get("target") or {}).get("content_tokens") == short_count]
+    if not full:
+        reasons.append("no run with the full client text")
+        return False, reasons, {}
+
+    full_texts = {(record.get("target") or {}).get("text") for record in full}
+    full_hashes = {(record.get("target") or {}).get("text_sha256") for record in full}
+    if len(full_texts) != 1 or len(full_hashes) != 1:
+        reasons.append(
+            f"full client text/hash mismatch: hashes={sorted(hash for hash in full_hashes if hash)}")
+        return False, reasons, {}
+    canonical_text = next(iter(full_texts))
+    if not isinstance(canonical_text, str):
+        reasons.append("full client text is missing")
+        return False, reasons, {}
+
+    for record in full:
+        target = record.get("target") or {}
+        if target.get("max_tokens") != full_count:
+            reasons.append(
+                f"{record.get('run_name')} full content token count {full_count} "
+                f"!= max_tokens {target.get('max_tokens')}")
+        if target.get("steps_delta") != 0:
+            reasons.append(
+                f"{record.get('run_name')} full text has steps_delta={target.get('steps_delta')}")
+    for record in short:
+        target = record.get("target") or {}
+        text = target.get("text")
+        run_name = record.get("run_name")
+        if target.get("steps_delta") != -1:
+            reasons.append(
+                f"{run_name} steps_delta={target.get('steps_delta')} for a short client text")
+        if not isinstance(text, str) or not isinstance(canonical_text, str):
+            reasons.append(f"{run_name} client text is missing")
+            prefix_ok = False
+        elif text == canonical_text or not canonical_text.startswith(text):
+            reasons.append(f"{run_name} client text is not a strict prefix of the full text")
+            prefix_ok = False
+        else:
+            allowed_tail_missing.append(run_name)
+        client_text_differences.append({
+            "run_name": run_name,
+            "text_sha256": target.get("text_sha256"),
+            "content_tokens": target.get("content_tokens"),
+            "steps_delta": target.get("steps_delta"),
+            "prefix_ok": isinstance(text, str) and canonical_text.startswith(text),
+        })
+
+    if not allowed_tail_missing:
+        reasons.append(f"target text_sha256 mismatch without an allowed prefix difference: {hashes}")
+    ok = not reasons
+    return ok, reasons, {
+        "criterion": "same engine target token ID sequence; client-visible text may omit only "
+                     "the final content chunk when steps_delta=-1 and the visible text is a "
+                     "prefix of the full client text",
+        "hashes": hashes,
+        "content_tokens": content_tokens,
+        "missing_hash_runs": hash_missing,
+        "missing_token_count_runs": token_missing,
+        "hash_mismatch": hash_mismatch,
+        "full_client_text_runs": [r.get("run_name") for r in full],
+        "allowed_tail_missing_runs": allowed_tail_missing,
+        "client_text_differences": client_text_differences,
+        "prefix_ok": prefix_ok,
+    }
+
+
 def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     if results is None:
         results = []
@@ -2242,6 +2410,12 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
         if long_row is not None:
             long_row.pop("chunks", None)
             long_row.pop("gaps", None)
+        target_token_ids: list[int] = []
+        if target is not None and isinstance(target.get("uid"), int):
+            target_token_ids = [
+                int(ev["tok"]) for ev in sched
+                if ev.get("e") == "token" and ev.get("uid") == target["uid"]
+            ]
         preflight_ok = False
         spec_path = run_dir / "spec.json"
         if spec_path.exists():
@@ -2274,6 +2448,7 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
             "missing_artifacts": local_missing,
             "target": target,
             "long": long_row,
+            "target_token_ids": target_token_ids,
             "scheduler_events": len(sched),
             "api_events": len(api_loaded["items"]),
             "worker_encode_calls": len(encode_events),
@@ -2322,19 +2497,10 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
         content_tokens_missing = [r["run_name"] for r in valid
                                   if not r.get("target")
                                   or r["target"].get("content_tokens") is None]
-        token_counts_equal = not content_tokens_missing and len(content_tokens) <= 1
-        equivalence_reasons: list[str] = []
-        if not valid:
-            equivalence_reasons.append("no valid runs")
-        if hash_missing:
-            equivalence_reasons.append(f"missing target text_sha256: {hash_missing}")
-        if hash_mismatch:
-            equivalence_reasons.append(f"target text_sha256 mismatch: {hashes}")
-        if not token_counts_equal:
-            equivalence_reasons.append(
-                f"target content_tokens missing/mismatch: {content_tokens} "
-                f"missing={content_tokens_missing}")
-        equivalence_ok = bool(valid) and not hash_missing and not hash_mismatch and token_counts_equal
+        engine_ok, engine_reasons, engine_details = _engine_token_equivalence(valid)
+        client_ok, client_reasons, client_details = _client_text_equivalence(valid)
+        equivalence_reasons = engine_reasons + client_reasons
+        equivalence_ok = bool(valid) and engine_ok and client_ok
         ordered_runs = sorted(valid, key=lambda r: (
             r.get("order_index") if isinstance(r.get("order_index"), int) else 10**9,
             r.get("run_name") or ""))
@@ -2348,11 +2514,17 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
             },
             "target_content_tokens": content_tokens,
             "outputs_identical_within_group": len(hashes) <= 1,
+            "engine_sequences_identical_within_group": engine_ok,
             "output_equivalence_ok": equivalence_ok,
             "output_equivalence_reasons": equivalence_reasons,
             "output_equivalence": {
-                "criterion": "same target text_sha256 and content_tokens within group; "
-                             "finish_reason and [DONE] validated per run",
+                "criterion": "same ordered engine target token ID sequence; client-visible "
+                             "text may omit only the final content chunk when steps_delta=-1 "
+                             "and the visible text is a prefix of the full client text",
+                "engine": engine_details,
+                "engine_reasons": engine_reasons,
+                "client": client_details,
+                "client_reasons": client_reasons,
                 "hashes": hashes,
                 "content_tokens": content_tokens,
                 "missing_hash_runs": hash_missing,
@@ -2366,6 +2538,7 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
     # 有效目标输出，且 text_sha256 与内容 token 数一致。长输入本身 max_tokens=1
     # 受 overlap 计数残差影响，这里只以被测量的 target 输出为等价判据。
     by_condition: dict[str, dict[str, Any]] = {}
+    valid_by_condition: dict[str, list[dict[str, Any]]] = {}
     for key, bucket in groups.items():
         parts = key.split(":", 2)
         if len(parts) != 3:
@@ -2373,6 +2546,7 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
         topology, long_part, pattern = parts
         condition = f"{long_part}:{pattern}"
         valid = bucket["valid_runs"]
+        valid_by_condition.setdefault(condition, []).extend(valid)
         hashes = sorted({
             r["target"].get("text_sha256") for r in valid
             if r.get("target") and r["target"].get("text_sha256")
@@ -2415,18 +2589,25 @@ def summarize(out: Path, results: list[dict[str, Any]] | None = None) -> dict[st
         all_tokens = sorted({
             t for entry in topologies.values() for t in entry["content_tokens"]
         })
-        if len(all_hashes) > 1:
-            reasons.append(f"cross-topology text_sha256 mismatch: {all_hashes}")
-        if len(all_tokens) > 1:
-            reasons.append(f"cross-topology content_tokens mismatch: {all_tokens}")
         if not all_hashes and not reasons:
             reasons.append("no target hashes available")
-        ok = not reasons and len(all_hashes) == 1 and len(all_tokens) == 1
+        condition_valid = valid_by_condition.get(condition, [])
+        engine_ok, engine_reasons, engine_details = _engine_token_equivalence(condition_valid)
+        client_ok, client_reasons, client_details = _client_text_equivalence(condition_valid)
+        if not engine_ok:
+            reasons.extend(f"cross-topology {reason}" for reason in engine_reasons)
+        if not client_ok:
+            reasons.extend(f"cross-topology {reason}" for reason in client_reasons)
+        ok = not reasons and engine_ok and client_ok
         cross_conditions[condition] = {
             "ok": ok,
             "topologies": topologies,
             "hashes": all_hashes,
             "content_tokens": all_tokens,
+            "engine": engine_details,
+            "engine_reasons": engine_reasons,
+            "client": client_details,
+            "client_reasons": client_reasons,
             "reasons": reasons,
         }
         if not ok:
