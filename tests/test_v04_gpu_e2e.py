@@ -1672,6 +1672,80 @@ class TestSignalAndCleanupSafety(unittest.TestCase):
             self.assertTrue(result["validation"]["cleanup_released"])
 
 
+class TestMonitorOwnership(unittest.TestCase):
+    def test_own_process_group_is_not_contamination(self):
+        with WorkspaceTempDir() as tmp:
+            run_dir = Path(tmp)
+            stop = e2e.threading.Event()
+            samples = [
+                ({"used_mib": 15, "free_mib": 24000, "utilization_pct": 0},
+                 [{"pid": 733006, "used_mib": 3686}]),
+            ]
+            calls = {"n": 0}
+
+            def fake_sample(uuid):
+                calls["n"] += 1
+                if calls["n"] > 1:
+                    stop.set()
+                return samples[0]
+
+            with (
+                mock.patch.object(e2e, "_sample_gpu", side_effect=fake_sample),
+                mock.patch.object(e2e, "process_group_pids", return_value={733006}),
+                mock.patch.object(e2e, "own_descendant_pids", return_value=set()),
+            ):
+                e2e.monitor_gpu(run_dir, "GPU-test", 733006, stop, 0.0)
+            self.assertFalse((run_dir / "contamination.jsonl").exists())
+
+    def test_process_exiting_between_snapshots_is_not_contamination(self):
+        with WorkspaceTempDir() as tmp:
+            run_dir = Path(tmp)
+            stop = e2e.threading.Event()
+            # 第一次采样前仍在，GPU 采样返回时进程已经退出：两次 /proc 查询都看不到它。
+            snapshot = {"n": 0}
+
+            def own_descendants(root):
+                snapshot["n"] += 1
+                return {733006} if snapshot["n"] < 3 else set()
+
+            def sample(uuid):
+                return ({"used_mib": 15, "free_mib": 24000, "utilization_pct": 0},
+                        [{"pid": 733006, "used_mib": 3686}])
+
+            with (
+                mock.patch.object(e2e, "_sample_gpu", side_effect=sample),
+                mock.patch.object(e2e, "process_group_pids", return_value=None),
+                mock.patch.object(e2e, "own_descendant_pids", side_effect=own_descendants),
+            ):
+                # 运行一个采样周期后由测试线程停止；这里用 3 个快照保证退出竞态已发生。
+                timer = e2e.threading.Timer(0.5, stop.set)
+                timer.start()
+                e2e.monitor_gpu(run_dir, "GPU-test", 733006, stop, 0.0)
+                timer.cancel()
+            self.assertFalse((run_dir / "contamination.jsonl").exists())
+
+    def test_foreign_process_is_recorded_as_contamination(self):
+        with WorkspaceTempDir() as tmp:
+            run_dir = Path(tmp)
+            stop = e2e.threading.Event()
+            calls = {"n": 0}
+
+            def fake_sample(uuid):
+                calls["n"] += 1
+                if calls["n"] > 1:
+                    stop.set()
+                return ({"used_mib": 15, "free_mib": 24000, "utilization_pct": 0},
+                        [{"pid": 4242, "used_mib": 100}])
+
+            with (
+                mock.patch.object(e2e, "_sample_gpu", side_effect=fake_sample),
+                mock.patch.object(e2e, "process_group_pids", return_value={733006}),
+                mock.patch.object(e2e, "own_descendant_pids", return_value={733006}),
+            ):
+                e2e.monitor_gpu(run_dir, "GPU-test", 733006, stop, 0.0)
+            self.assertTrue((run_dir / "contamination.jsonl").exists())
+
+
 class TestStopPolicy(unittest.TestCase):
     def test_cleanup_visibility_or_port_failure_stops(self):
         self.assertTrue(e2e.should_stop_after_result(

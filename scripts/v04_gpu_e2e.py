@@ -845,11 +845,26 @@ def monitor_gpu(run_dir: Path, uuid: str, server_pid: int, stop: threading.Event
     polluted_path = run_dir / "contamination.jsonl"
     with csv_path.open("w", encoding="utf-8") as handle:
         handle.write("t_ms,t_unix,mem_used_mib,mem_free_mib,util_pct,app_count,app_pids,own_pids\n")
+        # 已确认属于本次服务的 PID：进程退出后 /proc 查询不到，但 GPU 快照可能仍短暂列出它。
+        owned_seen: set[int] = set()
         while not stop.is_set():
             sample_perf = time.perf_counter()
             try:
+                # 本服务以 start_new_session 启动，自身进程组内的进程都属于本次实验；
+                # 在 GPU 采样前后各取一次归属快照，避免服务退出与采样交错时误判污染。
+                def own_snapshot() -> set[int]:
+                    snapshot = own_descendant_pids(server_pid) if server_pid else set()
+                    if server_pid:
+                        group_pids = process_group_pids(server_pid)
+                        if group_pids:
+                            snapshot |= group_pids
+                    return snapshot
+
+                own_before = own_snapshot()
                 gpu, apps = _sample_gpu(uuid)
-                own = own_descendant_pids(server_pid) if server_pid else set()
+                own_after = own_snapshot()
+                own = own_before | own_after | owned_seen
+                owned_seen |= own
                 own_apps = [a for a in apps if a["pid"] in own]
                 foreign = [a for a in apps if a["pid"] not in own]
                 handle.write(
