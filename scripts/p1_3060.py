@@ -114,6 +114,15 @@ def _file_sha(path: Path) -> str | None:
         return None
 
 
+def runtime_manifest(server_script: Path) -> dict[str, str | None]:
+    """Hash every Python source file the copied runtime directory can import."""
+    directory = Path(server_script).resolve().parent
+    return {
+        path.name: _file_sha(path)
+        for path in sorted(directory.glob("*.py"))
+    }
+
+
 def _parse_csv_numbers(text: str) -> list[str]:
     return [part.strip() for part in text.strip().split(",")]
 
@@ -825,7 +834,8 @@ def _require_measurement_ok(row: dict[str, Any], label: str) -> None:
 
 
 def _validate_measurement_evidence(row: dict[str, Any], stats: dict[str, Any],
-                                   mode: str, budget: int, role: str) -> list[str]:
+                                   mode: str, budget: int, role: str,
+                                   *, fixed_chunks: bool = True) -> list[str]:
     """Enforce the cache-control, skip-count and token-count invariants."""
     errors: list[str] = []
     input_len = int(stats.get("arrive_input_len") or 0)
@@ -848,19 +858,33 @@ def _validate_measurement_evidence(row: dict[str, Any], stats: dict[str, Any],
         errors.append(
             f"{role}: scheduler tokens {stats.get('token_count')} != max_tokens "
             f"{row.get('max_tokens')}")
-    if int(stats.get("prefill_batches") or 0) != expected + 1:
+    if fixed_chunks and int(stats.get("prefill_batches") or 0) != expected + 1:
         errors.append(
             f"{role}: prefill_batches {stats.get('prefill_batches')} != "
             f"expected {expected + 1} (input={input_len}, budget={budget}, "
             f"matched={matched})")
-    if int(stats.get("skipped_prefill_batches") or 0) != expected_skips:
+    if fixed_chunks and int(stats.get("skipped_prefill_batches") or 0) != expected_skips:
         errors.append(
             f"{role}: skipped_prefill_batches "
             f"{stats.get('skipped_prefill_batches')} != expected {expected_skips}")
-    if int(stats.get("skipped_head_batches") or 0) != expected_heads:
+    if fixed_chunks and int(stats.get("skipped_head_batches") or 0) != expected_heads:
         errors.append(
             f"{role}: skipped_head_batches {stats.get('skipped_head_batches')} "
             f"!= expected {expected_heads}")
+    # Dynamic chunk policies cannot predict how many intermediate chunks a
+    # request will take, but the semantic invariants below still apply.
+    actual_skips = int(stats.get("skipped_prefill_batches") or 0)
+    actual_heads = int(stats.get("skipped_head_batches") or 0)
+    if mode == "off" and actual_skips:
+        errors.append(
+            f"{role}: P1 off observed {actual_skips} skipped prefill batches")
+    if mode == "skip_sampling" and actual_heads:
+        errors.append(
+            f"{role}: skip_sampling observed skipped head batches {actual_heads}")
+    if mode == "skip_output" and actual_heads != actual_skips:
+        errors.append(
+            f"{role}: skip_output skipped_head_batches {actual_heads} "
+            f"!= skipped_prefill_batches {actual_skips}")
     return errors
 
 
@@ -1011,8 +1035,15 @@ def build_phase_plan(phase: str, modes: tuple[str, ...], budgets: tuple[int, ...
 
 
 def run_dir_name(item: dict[str, Any]) -> str:
-    return (f"{int(item['index']):02d}_{item['mode']}_"
+    name = (f"{int(item['index']):02d}_{item['mode']}_"
             f"b{int(item['budget'])}_r{int(item['repeat'])}")
+    policy = item.get("scheduler_policy")
+    if policy is not None:
+        name += f"_{policy}"
+    slo_ms = item.get("slo_ms")
+    if slo_ms is not None:
+        name += f"_s{float(slo_ms):g}"
+    return name
 
 
 def should_continue_after_failure(result: dict[str, Any],
@@ -1442,6 +1473,8 @@ def run_item(item: dict[str, Any], ctx: ExperimentContext, phase_dir: Path,
     args = ctx.args
     budget = int(item["budget"])
     mode = item["mode"]
+    scheduler_policy = str(item.get("scheduler_policy", "prefill_first"))
+    slo_ms = item.get("slo_ms")
     repeat = int(item["repeat"])
     scenarios = list(item.get("scenarios") or SCENARIOS)
     run_name = run_dir_name(item)
@@ -1452,6 +1485,9 @@ def run_item(item: dict[str, Any], ctx: ExperimentContext, phase_dir: Path,
     (run_dir / "workers").mkdir()
     config = dict(ctx.config, max_prefill_length=budget)
     env = dict(ctx.env)
+    env["AGENTSERVE_SCHEDULER_POLICY"] = scheduler_policy
+    if scheduler_policy == "slack_stealing" and slo_ms is not None:
+        env["AGENTSERVE_SLACK_SLO_MS"] = str(slo_ms)
     env.update({
         "AGENTSERVE_P1_MODE": mode,
         "AGENTSERVE_V02_PROBE": str(run_dir / "scheduler.jsonl"),
@@ -1463,6 +1499,7 @@ def run_item(item: dict[str, Any], ctx: ExperimentContext, phase_dir: Path,
     record: dict[str, Any] = {
         "run_name": run_name, "phase": item["phase"], "index": item["index"],
         "order_index": item["order_index"], "mode": mode, "budget": budget,
+        "scheduler_policy": scheduler_policy, "slo_ms": slo_ms,
         "repeat": repeat, "scenarios": scenarios,
         "server_config": config, "gpu_uuid": args.gpu,
         "profile": PROFILE_NAME, "status": "started", "errors": [],
@@ -1476,10 +1513,12 @@ def run_item(item: dict[str, Any], ctx: ExperimentContext, phase_dir: Path,
     spec = {
         "run_name": run_name, "phase": item["phase"], "item": item,
         "server_config": config, "gpu_uuid": args.gpu,
+        "scheduler_policy": scheduler_policy, "slo_ms": slo_ms,
         "profile": PROFILE_NAME, "hardware_policy": GPU_POLICY,
         "repo_root": str(ctx.repo_root), "model_path": str(ctx.model_path),
         "server_script": str(ctx.server_script),
         "driver_sha256": _file_sha(Path(__file__).resolve()),
+        "runtime_manifest": runtime_manifest(ctx.server_script),
         "prompts": {name: prompt_public_spec(prompt)
                     for name, prompt in ctx.prompts.items() if isinstance(prompt, dict)},
         "warmup_order": ["warmup_short", "warmup_long"],
@@ -1765,7 +1804,8 @@ def run_item(item: dict[str, Any], ctx: ExperimentContext, phase_dir: Path,
                     scenario_entry[role]["metrics"] = _request_summary(
                         row, stats, int(budget))
                     record["errors"].extend(_validate_measurement_evidence(
-                        row, stats, mode, int(budget), role))
+                        row, stats, mode, int(budget), role,
+                        fixed_chunks=(scheduler_policy != "slack_stealing")))
                 if scenario == "concurrent_stream":
                     target_metrics = scenario_entry.get("target", {}).get("metrics")
                     long_metrics = scenario_entry.get("long", {}).get("metrics")

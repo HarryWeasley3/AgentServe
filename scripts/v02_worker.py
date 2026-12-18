@@ -34,6 +34,18 @@ def run_probed_scheduler(args, ack_queue):
         scheduler_base = p1_lightweight.install()
         logger.info("P1 lightweight intermediate-prefill mode enabled: %s", p1_mode)
 
+    scheduler_policy = os.environ.get(
+        "AGENTSERVE_SCHEDULER_POLICY", "prefill_first").strip().lower()
+    if scheduler_policy != "prefill_first":
+        import p2_scheduler
+
+        scheduler_base = p2_scheduler.install(
+            scheduler_base,
+            policy=scheduler_policy,
+            p1_enabled=(p1_mode != "off"),
+        )
+        logger.info("P2 scheduler policy enabled: %s", scheduler_policy)
+
     # V0.3：若请求使用候选缓存类型（radix-set / radix-heap），在运行期把候选类
     # 注册进上游的缓存工厂。上游源码保持不动，--cache-type radix 仍是原版实现。
     if getattr(args, "cache_type", "radix") in ("radix-set", "radix-heap"):

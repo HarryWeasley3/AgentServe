@@ -138,7 +138,7 @@ def install() -> Any:
             self.p1_overlap_scheduling = not bool(ENV.DISABLE_OVERLAP_SCHEDULING)
 
         def _schedule_next_batch(self) -> Any:
-            forward_input = super()._schedule_next_batch()
+            forward_input = self._select_next_batch()
             if forward_input is not None:
                 batch = forward_input.batch
                 skip, skip_head = skip_decision(
@@ -153,6 +153,12 @@ def install() -> Any:
                     batch.p1_skip_output = True
                     batch.p1_skip_head = skip_head
             return forward_input
+
+        def _select_next_batch(self) -> Any:
+            # Keep the default prefill-first choice as a separate hook so a
+            # scheduler policy can replace only selection while this class
+            # still applies the P1 post-processing.
+            return super()._schedule_next_batch()
 
         def _forward(self, forward_input: Any) -> Any:
             batch, sample_args, input_mapping, output_mapping = forward_input

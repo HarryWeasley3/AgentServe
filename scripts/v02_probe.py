@@ -117,9 +117,11 @@ def install(scheduler: Any, record: Record) -> None:
         start = time.perf_counter()
         forward_input = original_schedule(*args, **kwargs)
         cost = time.perf_counter() - start
+        p2_decision = getattr(scheduler, "p2_last_decision", None)
+        extra = {"p2": p2_decision} if p2_decision is not None else {}
         if forward_input is None:
             record("schedule", phase=None, n=0, dt=cost, queued=pending(),
-                   decoding=len(decode.running_reqs))
+                   decoding=len(decode.running_reqs), **extra)
         else:
             batch = forward_input.batch
             p1_skip = bool(getattr(batch, "p1_skip_output", False))
@@ -128,7 +130,8 @@ def install(scheduler: Any, record: Record) -> None:
                    p1_skip=p1_skip,
                    p1_skip_head=bool(getattr(batch, "p1_skip_head", False)),
                    reqs=[[int(req.uid), int(req.extend_len), int(req.cached_len),
-                          int(req.device_len)] for req in batch.reqs])
+                          int(req.device_len)] for req in batch.reqs],
+                   **extra)
         return forward_input
 
     scheduler._schedule_next_batch = schedule_next_batch
@@ -260,6 +263,21 @@ def boot_facts(config: Any, engine: Any, torch_module: Any) -> dict[str, Any]:
         "max_extend_tokens": int(config.max_extend_tokens),
         "cache_type": str(config.cache_type),
         "p1_mode": os.environ.get("AGENTSERVE_P1_MODE", "off"),
+        "scheduler_policy": os.environ.get(
+            "AGENTSERVE_SCHEDULER_POLICY", "prefill_first"),
+        "slack_slo_ms": os.environ.get("AGENTSERVE_SLACK_SLO_MS"),
+        "slack_candidates": os.environ.get("AGENTSERVE_SLACK_CANDIDATES"),
+        "slack_max_decode_streak": os.environ.get(
+            "AGENTSERVE_SLACK_MAX_DECODE_STREAK"),
+        "slack_margin_ms": os.environ.get("AGENTSERVE_SLACK_MARGIN_MS"),
+        "slack_calibration": os.environ.get("AGENTSERVE_SLACK_CALIBRATION"),
+        "slack_init_prefill_overhead_ms": os.environ.get(
+            "AGENTSERVE_SLACK_INIT_PREFILL_OVERHEAD_MS"),
+        "slack_init_prefill_ms_per_token": os.environ.get(
+            "AGENTSERVE_SLACK_INIT_PREFILL_MS_PER_TOKEN"),
+        "slack_init_decode_ms": os.environ.get(
+            "AGENTSERVE_SLACK_INIT_DECODE_MS"),
+        "slack_ewma_alpha": os.environ.get("AGENTSERVE_SLACK_EWMA_ALPHA"),
         "dtype": str(config.dtype),
         "model_path": str(config.model_path),
         "page_table_shape": [int(item) for item in engine.page_table.shape],
