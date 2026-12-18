@@ -59,6 +59,30 @@ GROUP_CONFIG: dict[str, dict[str, Any]] = {
     },
 }
 
+P3_2_GROUP_CONFIG: dict[str, dict[str, Any]] = {
+    "A": {
+        "policy": "slack_stealing",
+        "retention": "retain_all",
+        "mode": "skip_output",
+        "budget": 4096,
+        "gpu_correction": False,
+    },
+    "B": {
+        "policy": "slack_stealing",
+        "retention": "retain_all",
+        "mode": "skip_output",
+        "budget": 4096,
+        "gpu_correction": True,
+    },
+    "C": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 512,
+        "gpu_correction": False,
+    },
+}
+
 WARMUP_ORDER = ("warmup_short", "warmup_long")
 EPISODE_LONG_SUFFIX = " Answer with one word."
 EPISODE_TARGET_SUFFIX = " List three GPU scheduling terms."
@@ -167,29 +191,35 @@ def prompt_public_spec(prompt: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _parse_groups(text: str) -> list[str]:
+def _parse_groups(
+    text: str, group_config: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+    config = group_config if group_config is not None else GROUP_CONFIG
     groups = [part.strip() for part in text.split(",") if part.strip()]
     if not groups:
         raise SystemExit("groups 不能为空")
     for group in groups:
-        if group not in GROUP_CONFIG:
+        if group not in config:
             raise SystemExit(
-                f"未知 group={group!r}，允许：{', '.join(GROUP_CONFIG)}")
+                f"未知 group={group!r}，允许：{', '.join(config)}")
     return groups
 
 
 def build_plan(phase: str, groups: list[str], repeats: int, episodes: int,
-               prompt_episodes: int, slo_ms: float) -> list[dict[str, Any]]:
+               prompt_episodes: int, slo_ms: float,
+               group_config: dict[str, dict[str, Any]] | None = None,
+               ) -> list[dict[str, Any]]:
     """Interleaved balanced group order: each repeat sees every group once,
     with the ordering rotated so no group always runs first/last."""
     if repeats <= 0 or episodes <= 0:
         raise ValueError("repeats/episodes 必须为正")
+    config = group_config if group_config is not None else GROUP_CONFIG
     items: list[dict[str, Any]] = []
     for repeat_id in range(int(repeats)):
         rotation = repeat_id % len(groups)
         order = list(groups[rotation:]) + list(groups[:rotation])
         for group in order:
-            cfg = GROUP_CONFIG[group]
+            cfg = config[group]
             items.append({
                 "index": len(items),
                 "order_index": len(items),
@@ -203,6 +233,7 @@ def build_plan(phase: str, groups: list[str], repeats: int, episodes: int,
                 "slo_ms": float(slo_ms),
                 "episodes": int(episodes),
                 "prompt_episodes": int(prompt_episodes),
+                "gpu_correction": bool(cfg.get("gpu_correction", False)),
             })
     return items
 
@@ -394,10 +425,11 @@ def _control_ack_event(item: dict[str, Any], cmd: int, tail: SchedulerTail,
                        timeout_s: float) -> dict[str, Any]:
     event = tail.wait_for_control(cmd, timeout_s)
     expected_restored = [] if event.get("action") == "baseline" else {
-        "A": ["prefill", "decode"],
-        "B": ["decode"],
-        "C": [],
-    }.get(item["group"], [])
+        "reset_all": ["prefill", "decode"],
+        "reset_decode": ["decode"],
+        "retain_all": [],
+        "none": [],
+    }.get(item["retention"], [])
     if event.get("retention") != item["retention"]:
         raise RuntimeError(
             f"control retention mismatch: {event.get('retention')} != "
@@ -440,6 +472,8 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
     env["AGENTSERVE_SLACK_INIT_DECODE_MS"] = "15.0"
     env["AGENTSERVE_SLACK_EWMA_ALPHA"] = "0.2"
     env["AGENTSERVE_P3_REPEAT_ID"] = str(repeat_id)
+    env["AGENTSERVE_SLACK_GPU_CORRECTION"] = (
+        "1" if bool(item.get("gpu_correction")) else "0")
     if policy == "slack_stealing":
         env["AGENTSERVE_COST_RETENTION"] = retention
         env["AGENTSERVE_COST_CONTROL"] = str(control_path)
@@ -883,6 +917,9 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, help="实验根目录")
     parser.add_argument("--phase", default="pilot",
                         help="phase 目录名，例如 pilot/formal")
+    parser.add_argument("--profile", choices=("p3.1", "p3.2"),
+                        default="p3.1",
+                        help="实验分组配置：p3.1 为 A/B/C/D；p3.2 为 A/B/C")
     parser.add_argument("--groups", default="A,B,C,D")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--episodes", type=int, default=30)
@@ -925,7 +962,9 @@ def run_experiment(args: argparse.Namespace) -> int:
             raise SystemExit(f"phase 目录已存在且非空，拒绝覆盖：{phase_dir}")
     phase_dir.mkdir(parents=True, exist_ok=True)
     p1._check_provenance(args, out)
-    groups = _parse_groups(args.groups)
+    group_config = (
+        P3_2_GROUP_CONFIG if args.profile == "p3.2" else GROUP_CONFIG)
+    groups = _parse_groups(args.groups, group_config)
     if args.repeats <= 0 or args.episodes <= 0:
         raise SystemExit("repeats/episodes 必须为正")
     slo_ms = float(args.slo_ms)
@@ -942,12 +981,13 @@ def run_experiment(args: argparse.Namespace) -> int:
     else:
         plan = build_plan(
             args.phase, groups, int(args.repeats), int(args.episodes),
-            int(args.prompt_episodes), slo_ms)
+            int(args.prompt_episodes), slo_ms, group_config=group_config)
         if args.only_first:
             plan = plan[:1]
         plan_payload = {
             "phase": args.phase,
             "design": "p3-continuous-online-learning",
+            "experiment_profile": args.profile,
             "created_unix": time.time(),
             "profile": p1.PROFILE_NAME,
             "groups": groups,

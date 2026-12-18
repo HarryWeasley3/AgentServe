@@ -43,6 +43,7 @@ CALIBRATION_ENV = "AGENTSERVE_SLACK_CALIBRATION"
 COST_CONTROL_ENV = "AGENTSERVE_COST_CONTROL"
 COST_RETENTION_ENV = "AGENTSERVE_COST_RETENTION"
 P3_REPEAT_ENV = "AGENTSERVE_P3_REPEAT_ID"
+GPU_CORRECTION_ENV = "AGENTSERVE_SLACK_GPU_CORRECTION"
 
 DEFAULT_CANDIDATES = (64, 128, 256, 512, 1024, 2048)
 
@@ -76,6 +77,18 @@ def _env_int(env: dict[str, str], name: str, default: int) -> int:
     return value
 
 
+def _env_bool(env: dict[str, str], name: str, default: bool = False) -> bool:
+    raw = env.get(name)
+    if raw is None or not str(raw).strip():
+        return bool(default)
+    value = str(raw).strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"{name} 只允许 true/false/1/0/on/off")
+
+
 def _env_candidates(env: dict[str, str]) -> tuple[int, ...]:
     raw = env.get(CANDIDATES_ENV)
     if raw is None or not str(raw).strip():
@@ -107,6 +120,7 @@ class PolicyConfig:
     init_decode_ms: float = 15.0
     ewma_alpha: float = 0.2
     calibration_path: str | None = None
+    gpu_correction: bool = False
 
 def config_from_env(env: dict[str, str] | None = None) -> PolicyConfig:
     source = os.environ if env is None else env
@@ -122,6 +136,7 @@ def config_from_env(env: dict[str, str] | None = None) -> PolicyConfig:
         init_decode_ms=_env_float(source, INIT_DECODE_ENV, 15.0),
         ewma_alpha=_env_float(source, ALPHA_ENV, 0.2),
         calibration_path=(source.get(CALIBRATION_ENV) or None),
+        gpu_correction=_env_bool(source, GPU_CORRECTION_ENV, False),
     )
 
 
@@ -516,6 +531,310 @@ class InflightBatch:
     token_eta: dict[int, float]
 
 
+@dataclass
+class GpuWorkItem:
+    """One submitted engine-stream batch and its completion observation."""
+
+    batch_seq: int
+    phase: str
+    submit_begin_perf: float
+    predicted_ms: float
+    start_event: Any = None
+    end_event: Any = None
+    request_uids: tuple[int, ...] = ()
+    token_uids: tuple[int, ...] = ()
+    predicted_finish_at_submit: float = 0.0
+    submit_end_perf: float | None = None
+    completion_state: str = "unqueried"
+    actual_ms: float | None = None
+    completion_observed_perf: float | None = None
+    query_errors: int = 0
+    last_query_error: str | None = None
+
+
+class GpuWorkTracker:
+    """Track all outstanding GPU batches in submission order.
+
+    The old P2 code only kept ``_p2_inflight`` for the newest batch and used
+    its predicted finish.  This tracker keeps the full unfinished suffix and
+    remembers the last confirmed completion lower bound.  It is intentionally
+    independent of torch: unit tests use fake clocks/events.
+    """
+
+    def __init__(self) -> None:
+        self.unfinished: list[GpuWorkItem] = []
+        self._lower_finish: float | None = None
+        self._old_tail_finish: float | None = None
+        self._event_ready_last_poll = 0
+        self._event_not_ready_last_poll = 0
+        self._event_query_error_last_poll = 0
+        self._total_completions = 0
+        self._total_completed_generations = 0
+
+    def add(
+        self,
+        *,
+        batch_seq: int,
+        phase: str,
+        submit_begin_perf: float,
+        predicted_ms: float,
+        start_event: Any = None,
+        end_event: Any = None,
+        request_uids: Sequence[int] = (),
+        token_uids: Sequence[int] = (),
+    ) -> GpuWorkItem:
+        predicted_finish = (
+            submit_begin_perf + predicted_ms / 1000.0
+            if self._old_tail_finish is None
+            else max(submit_begin_perf, self._old_tail_finish)
+            + predicted_ms / 1000.0
+        )
+        item = GpuWorkItem(
+            batch_seq=int(batch_seq),
+            phase=str(phase),
+            submit_begin_perf=float(submit_begin_perf),
+            predicted_ms=float(predicted_ms),
+            start_event=start_event,
+            end_event=end_event,
+            request_uids=tuple(int(uid) for uid in request_uids),
+            token_uids=tuple(int(uid) for uid in token_uids),
+            predicted_finish_at_submit=predicted_finish,
+        )
+        self._old_tail_finish = predicted_finish
+        self.unfinished.append(item)
+        return item
+
+    def set_poll_counts(
+        self, *, ready: int, not_ready: int, query_error: int,
+    ) -> None:
+        self._event_ready_last_poll = int(ready)
+        self._event_not_ready_last_poll = int(not_ready)
+        self._event_query_error_last_poll = int(query_error)
+
+    def mark_not_ready(self, batch_seq: int, observed_perf: float) -> None:
+        item = self._find(batch_seq)
+        if item is None:
+            return
+        item.completion_state = "not_ready"
+        item.completion_observed_perf = float(observed_perf)
+
+    def set_submit_end(self, batch_seq: int,
+                       submit_end_perf: float | None) -> None:
+        item = self._find(batch_seq)
+        if item is not None:
+            item.submit_end_perf = (
+                float(submit_end_perf)
+                if submit_end_perf is not None else None)
+
+    def query_errors_for(self, batch_seq: int) -> int:
+        item = self._find(batch_seq)
+        return int(item.query_errors) if item is not None else 0
+
+    def mark_query_error(
+        self, batch_seq: int, error: str, observed_perf: float,
+    ) -> None:
+        item = self._find(batch_seq)
+        if item is None:
+            return
+        item.completion_state = "query_error"
+        item.query_errors += 1
+        item.last_query_error = str(error)
+        item.completion_observed_perf = float(observed_perf)
+
+    def mark_elapsed_error(
+        self, batch_seq: int, error: str, observed_perf: float,
+    ) -> None:
+        item = self._find(batch_seq)
+        if item is None:
+            return
+        item.completion_state = "elapsed_error"
+        item.query_errors += 1
+        item.last_query_error = str(error)
+        item.completion_observed_perf = float(observed_perf)
+
+    def complete(
+        self, batch_seq: int, actual_ms: float, observed_perf: float,
+    ) -> bool:
+        item = self._find(batch_seq)
+        if item is None:
+            return False
+        item.completion_state = "done"
+        item.actual_ms = float(actual_ms)
+        item.completion_observed_perf = float(observed_perf)
+        self._total_completions += 1
+        self._process_completed_prefix()
+        return True
+
+    def _find(self, batch_seq: int) -> GpuWorkItem | None:
+        for item in self.unfinished:
+            if item.batch_seq == int(batch_seq):
+                return item
+        return None
+
+    def _process_completed_prefix(self) -> None:
+        while self.unfinished and self.unfinished[0].completion_state == "done":
+            item = self.unfinished[0]
+            if item.actual_ms is None:
+                break
+            self.unfinished.pop(0)
+            if self._lower_finish is None:
+                base = item.submit_begin_perf
+            else:
+                base = max(item.submit_begin_perf, self._lower_finish)
+            self._lower_finish = base + float(item.actual_ms) / 1000.0
+        if not self.unfinished:
+            # A new generation starts from a clean anchor.  In particular,
+            # a future-looking predicted finish from a completed queue must
+            # not be carried into the next submission (the 5385 case).
+            self._lower_finish = None
+            self._old_tail_finish = None
+            self._total_completed_generations += 1
+
+    def has_unfinished(self) -> bool:
+        return bool(self.unfinished)
+
+    def snapshot(self, now: float) -> dict[str, Any]:
+        unfinished = self.unfinished
+        if not unfinished:
+            return {
+                "inflight_count": 0,
+                "oldest_inflight_seq": None,
+                "newest_inflight_seq": None,
+                "event_ready_last_poll": self._event_ready_last_poll,
+                "event_not_ready_last_poll": self._event_not_ready_last_poll,
+                "event_query_error_last_poll":
+                    self._event_query_error_last_poll,
+                "event_not_ready_count": 0,
+                "event_query_error_count": 0,
+                "raw_predicted_finish": None,
+                "corrected_predicted_finish": None,
+                "remaining_gpu_old_ms": 0.0,
+                "remaining_gpu_corrected_ms": 0.0,
+                "remaining_gpu_used_ms": 0.0,
+                "overdue_unfinished": False,
+                "all_gpu_complete": True,
+                "correction_reason": "all_completed_reset",
+                "gpu_completion_observed_count": 0,
+            }
+        old_tail = float(self._old_tail_finish)
+        if self._lower_finish is None:
+            corrected_tail = old_tail
+        else:
+            prev = float(self._lower_finish)
+            for item in unfinished:
+                prev = max(item.submit_begin_perf, prev) \
+                    + item.predicted_ms / 1000.0
+            corrected_tail = prev
+        rem_old = max(0.0, (old_tail - now) * 1000.0)
+        rem_corr = max(0.0, (corrected_tail - now) * 1000.0)
+        used = max(rem_old, rem_corr)
+        tail = unfinished[-1]
+        overdue = bool(
+            tail.completion_state != "done"
+            and old_tail <= now
+            and corrected_tail <= now
+        )
+        not_ready = sum(
+            1 for item in unfinished
+            if item.completion_state == "not_ready")
+        query_errors = sum(
+            item.query_errors for item in unfinished)
+        if overdue:
+            reason = "overdue_unfinished"
+        elif query_errors:
+            reason = "query_error"
+        elif self._lower_finish is None:
+            reason = "no_completion_history"
+        elif rem_corr > rem_old:
+            reason = "completion_history_raises"
+        elif rem_old > rem_corr:
+            reason = "old_prediction_protects"
+        else:
+            reason = "equal"
+        return {
+            "inflight_count": len(unfinished),
+            "oldest_inflight_seq": unfinished[0].batch_seq,
+            "newest_inflight_seq": tail.batch_seq,
+            "event_ready_last_poll": self._event_ready_last_poll,
+            "event_not_ready_last_poll": self._event_not_ready_last_poll,
+            "event_query_error_last_poll":
+                self._event_query_error_last_poll,
+            "event_not_ready_count": not_ready,
+            "event_query_error_count": query_errors,
+            "raw_predicted_finish": old_tail,
+            "corrected_predicted_finish": corrected_tail,
+            "remaining_gpu_old_ms": rem_old,
+            "remaining_gpu_corrected_ms": rem_corr,
+            "remaining_gpu_used_ms": used,
+            "overdue_unfinished": overdue,
+            "all_gpu_complete": False,
+            "correction_reason": reason,
+            "gpu_completion_observed_count": self._total_completions,
+        }
+
+
+@dataclass
+class PendingToken:
+    batch_seq: int
+    uid: int
+    eta_perf: float
+    gpu_done: bool = False
+    gpu_done_observed_perf: float | None = None
+
+
+class TokenDeliveryTracker:
+    """Track host-visible token delivery independently from GPU completion."""
+
+    def __init__(self) -> None:
+        self._tokens: list[PendingToken] = []
+
+    def add(self, batch_seq: int, token_uids: Sequence[int],
+            eta_perf: float) -> None:
+        for uid in token_uids:
+            self._tokens.append(PendingToken(
+                batch_seq=int(batch_seq), uid=int(uid),
+                eta_perf=float(eta_perf)))
+
+    def mark_gpu_done(self, batch_seq: int, observed_perf: float) -> None:
+        for token in self._tokens:
+            if token.batch_seq == int(batch_seq):
+                token.gpu_done = True
+                token.gpu_done_observed_perf = float(observed_perf)
+
+    def remove_batch(self, batch_seq: int) -> None:
+        self._tokens = [
+            token for token in self._tokens
+            if token.batch_seq != int(batch_seq)]
+
+    def latest_eta_by_uid(
+        self, now: float, handoff_s: float,
+    ) -> tuple[dict[int, float], dict[int, str]]:
+        latest: dict[int, PendingToken] = {}
+        for token in self._tokens:
+            latest[token.uid] = token
+        etas: dict[int, float] = {}
+        sources: dict[int, str] = {}
+        for uid, token in latest.items():
+            eta = token.eta_perf
+            if token.gpu_done:
+                cap = float(now) + float(handoff_s)
+                if eta > cap:
+                    eta = cap
+                    sources[uid] = "gpu_done_capped"
+                else:
+                    sources[uid] = "gpu_done_eta"
+            else:
+                sources[uid] = "inflight_eta"
+            etas[uid] = eta
+        return etas, sources
+
+    def pending_count(self) -> int:
+        return len(self._tokens)
+
+    def has_pending(self) -> bool:
+        return bool(self._tokens)
+
+
 def plan_slack(
     now: float,
     *,
@@ -534,6 +853,10 @@ def plan_slack(
     p1_mode: str,
     p1_overlap: bool,
     supports_hidden_only: bool,
+    remaining_gpu_ms: float | None = None,
+    overdue_unfinished: bool = False,
+    deadline_sources: dict[int, str] | None = None,
+    gpu_observations: dict[str, Any] | None = None,
 ) -> SlackPlan:
     """Pure decision logic for ``slack_stealing``.
 
@@ -544,8 +867,18 @@ def plan_slack(
     the deadline for the *next* token; this avoids both double-counting one
     in-flight interval and confusing CPU launch latency with GPU execution.
     """
+    gpu_fields = dict(gpu_observations or {})
+    if remaining_gpu_ms is None:
+        legacy_finish = (
+            inflight_gpu_finish if inflight_gpu_finish is not None else now)
+        remaining_ms = max(0.0, (float(legacy_finish) - now) * 1000.0)
+    else:
+        remaining_ms = max(0.0, float(remaining_gpu_ms))
+    effective_now = now + remaining_ms / 1000.0
+    deadline_sources = deadline_sources or {}
+
     def base_fields() -> dict[str, Any]:
-        return {
+        fields = {
             "policy": POLICY_SLACK,
             "slo_ms": config.slo_ms,
             "margin_ms": config.margin_ms,
@@ -557,6 +890,10 @@ def plan_slack(
             "prefill_context_tokens": int(pending_context_tokens(pending_list)),
             "decode_context_tokens": int(decode_context_tokens),
         }
+        fields.update(gpu_fields)
+        fields["remaining_gpu_used_ms"] = round(remaining_ms, 4)
+        fields["overdue_unfinished"] = bool(overdue_unfinished)
+        return fields
 
     if not decode_runnable:
         if prefill_runnable:
@@ -577,19 +914,35 @@ def plan_slack(
                        "chunk_budget": None, "forced": False})
         return SlackPlan("decode", None, "no_prefill", False, fields)
 
-    effective_now = max(now, inflight_gpu_finish or now)
     deadlines: list[float] = []
+    deadline_meta: list[tuple[float, int, str]] = []
     for uid in decode_uids:
         eta = inflight_token_eta.get(int(uid))
         last = last_token_times.get(int(uid))
-        base = eta if eta is not None else (last if last is not None else now)
-        deadlines.append(base + config.slo_ms / 1000.0)
-    earliest = min(deadlines) if deadlines else now + config.slo_ms / 1000.0
+        if eta is not None:
+            base = eta
+            source = deadline_sources.get(int(uid), "inflight_token_eta")
+        elif last is not None:
+            base = last
+            source = "last_token_time"
+        else:
+            base = now
+            source = "now"
+        deadline = base + config.slo_ms / 1000.0
+        deadlines.append(deadline)
+        deadline_meta.append((deadline, int(uid), source))
+    if deadline_meta:
+        earliest, deadline_uid, deadline_source = min(
+            deadline_meta, key=lambda row: row[0])
+    else:
+        earliest = now + config.slo_ms / 1000.0
+        deadline_uid = None
+        deadline_source = "fallback"
     decode_ms, decode_info = cost_model.predict_decode_detail(
         len(decode_uids), int(decode_context_tokens))
     prefill_context = pending_context_tokens(pending_list)
-    slack_ms = ((earliest - effective_now) * 1000.0
-                - decode_ms - config.margin_ms)
+    slack_ms = ((earliest - now) * 1000.0
+                - remaining_ms - decode_ms - config.margin_ms)
 
     budget_limit = max(0, int(prefill_budget))
     eligible = sorted(c for c in config.candidates if 0 < c <= budget_limit)
@@ -621,7 +974,45 @@ def plan_slack(
             chosen = row
     forced = False
     reason = "slack_fits"
+    overdue_guard = False
+    if overdue_unfinished:
+        chosen = None
+        if (config.max_decode_streak > 0
+                and decode_streak >= config.max_decode_streak
+                and candidate_rows):
+            chosen = candidate_rows[0]
+            forced = True
+            overdue_guard = True
+            reason = "starvation_guard"
     if chosen is None:
+        if overdue_unfinished:
+            fields = base_fields()
+            fields.update({
+                "decision": "decode",
+                "reason": "gpu_overdue_unfinished",
+                "chunk_budget": None,
+                "selected_chunk": None,
+                "forced": False,
+                "slack_ms": round(likely_float(slack_ms), 4),
+                "earliest_deadline_rel_ms": round(
+                    (earliest - now) * 1000.0, 4),
+                "deadline_rel_ms": round((earliest - now) * 1000.0, 4),
+                "deadline_uid": deadline_uid,
+                "deadline_source": deadline_source,
+                "effective_now_rel_ms": round(
+                    (effective_now - now) * 1000.0, 4),
+                "predicted_decode_ms": round(likely_float(decode_ms), 4),
+                "predicted_decode_source": decode_info.get("source"),
+                "predicted_decode_available_history": decode_info.get(
+                    "available_history"),
+                "predicted_decode_table_entries": decode_info.get(
+                    "table_entries"),
+                "predicted_decode_entry_updates": decode_info.get(
+                    "entry_updates"),
+                "candidates": candidate_rows,
+            })
+            return SlackPlan(
+                "decode", None, "gpu_overdue_unfinished", False, fields)
         if (config.max_decode_streak > 0
                 and decode_streak >= config.max_decode_streak
                 and candidate_rows):
@@ -634,10 +1025,14 @@ def plan_slack(
                 "decision": "decode",
                 "reason": "no_slack",
                 "chunk_budget": None,
+                "selected_chunk": None,
                 "forced": False,
                 "slack_ms": round(likely_float(slack_ms), 4),
                 "earliest_deadline_rel_ms": round(
                     (earliest - now) * 1000.0, 4),
+                "deadline_rel_ms": round((earliest - now) * 1000.0, 4),
+                "deadline_uid": deadline_uid,
+                "deadline_source": deadline_source,
                 "effective_now_rel_ms": round(
                     (effective_now - now) * 1000.0, 4),
                 "predicted_decode_ms": round(likely_float(decode_ms), 4),
@@ -657,9 +1052,14 @@ def plan_slack(
         "decision": "prefill",
         "reason": reason,
         "chunk_budget": int(chosen["budget"]),
+        "selected_chunk": int(chosen["budget"]),
         "forced": bool(forced),
+        "overdue_starvation_guard": bool(overdue_guard),
         "slack_ms": round(likely_float(slack_ms), 4),
         "earliest_deadline_rel_ms": round((earliest - now) * 1000.0, 4),
+        "deadline_rel_ms": round((earliest - now) * 1000.0, 4),
+        "deadline_uid": deadline_uid,
+        "deadline_source": deadline_source,
         "effective_now_rel_ms": round((effective_now - now) * 1000.0, 4),
         "predicted_decode_ms": round(likely_float(decode_ms), 4),
         "predicted_decode_source": decode_info.get("source"),
@@ -746,6 +1146,8 @@ class SlackStealingMixin:
         self._p2_last_token_times: dict[int, float] = {}
         self._p2_inflight: Any = None
         self._p2_pending_timing: list[dict[str, Any]] = []
+        self._p2_gpu_tracker = GpuWorkTracker()
+        self._p2_token_tracker = TokenDeliveryTracker()
         self._p2_decode_streak = 0
         self._p2_batch_seq = 0
         self._p2_repeat_id = os.environ.get(P3_REPEAT_ENV)
@@ -775,6 +1177,20 @@ class SlackStealingMixin:
         if recorder is not None:
             recorder.emit(event, **fields)
 
+    def _p2_get_gpu_tracker(self) -> GpuWorkTracker:
+        tracker = getattr(self, "_p2_gpu_tracker", None)
+        if tracker is None:
+            tracker = GpuWorkTracker()
+            self._p2_gpu_tracker = tracker
+        return tracker
+
+    def _p2_get_token_tracker(self) -> TokenDeliveryTracker:
+        tracker = getattr(self, "_p2_token_tracker", None)
+        if tracker is None:
+            tracker = TokenDeliveryTracker()
+            self._p2_token_tracker = tracker
+        return tracker
+
     def _p2_ensure_control_thread(self) -> None:
         if (not getattr(self, "_p2_control_path", None)
                 or getattr(self, "_p2_control_thread", None) is not None):
@@ -787,12 +1203,38 @@ class SlackStealingMixin:
         self._p2_control_thread = thread
         thread.start()
 
-    def _p2_has_active_work(self) -> bool:
+    def _p2_has_scheduler_work(self) -> bool:
+        token_tracker = getattr(self, "_p2_token_tracker", None)
         return bool(
             getattr(self.prefill_manager, "runnable", False)
             or getattr(self.decode_manager, "runnable", False)
             or self._p2_inflight is not None
+            or (token_tracker is not None and token_tracker.has_pending())
         )
+
+    def _p2_has_active_work(self) -> bool:
+        gpu_tracker = getattr(self, "_p2_gpu_tracker", None)
+        return bool(
+            self._p2_has_scheduler_work()
+            or (gpu_tracker is not None and gpu_tracker.has_unfinished())
+        )
+
+    def _p2_try_apply_control(self) -> bool:
+        if self._p2_control_data is None:
+            return False
+        if self._p2_has_scheduler_work():
+            return False
+        # The scheduler is idle; polling the remaining completion events is
+        # safe and non-blocking.  Do not require the event to have been
+        # observed before the last result was processed (tail Event race).
+        self._p2_poll_timings()
+        if self._p2_pending_timing:
+            return False
+        if self._p2_get_gpu_tracker().has_unfinished():
+            return False
+        self._p2_apply_control(self._p2_control_data)
+        self._p2_control_data = None
+        return True
 
     def _p2_control_loop(self) -> None:
         path = Path(self._p2_control_path or "")
@@ -816,17 +1258,13 @@ class SlackStealingMixin:
                 if payload is not None:
                     self._p2_control_data = payload
                 if self._p2_control_data is not None:
-                    # Never touch the cost table or the timing deque while
-                    # the scheduler owns an active batch.  The driver's
-                    # episode protocol keeps the next request on the wire
-                    # until this controller has acknowledged the command.
-                    if not self._p2_has_active_work():
-                        # Flush all completed CUDA-event observations from
-                        # the previous episode before changing table state.
-                        self._p2_poll_timings()
-                        if not self._p2_pending_timing:
-                            self._p2_apply_control(self._p2_control_data)
-                            self._p2_control_data = None
+                    # Never touch the cost table while the scheduler owns an
+                    # active request or an unprocessed CPU result.  When only
+                    # a tail GPU Event remains unconfirmed, the scheduler is
+                    # idle and this controller may refresh it non-blockingly.
+                    # The driver's episode protocol keeps the next request
+                    # on the wire until the command is acknowledged.
+                    self._p2_try_apply_control()
             except Exception as exc:  # noqa: BLE001
                 self._p2_control_error = f"{type(exc).__name__}: {exc}"
                 self._p2_emit("p2_cost_control_error",
@@ -882,20 +1320,62 @@ class SlackStealingMixin:
     def _p2_poll_timings(self) -> None:
         if self._p2_torch is None:
             return
+        tracker = self._p2_get_gpu_tracker()
+        token_tracker = self._p2_get_token_tracker()
         remaining: list[dict[str, Any]] = []
+        ready_count = 0
+        not_ready_count = 0
+        query_error_count = 0
         for item in self._p2_pending_timing:
+            observed = time.perf_counter()
+            batch_seq = item.get("batch_seq")
+            if batch_seq is None:
+                remaining.append(item)
+                continue
+            batch_seq = int(batch_seq)
             try:
                 done = bool(item["end"].query())
-            except Exception:
-                done = False
+            except Exception as exc:
+                query_error_count += 1
+                tracker.mark_query_error(
+                    batch_seq, f"{type(exc).__name__}: {exc}", observed)
+                if not item.get("query_error_emitted"):
+                    item["query_error_emitted"] = True
+                    self._p2_emit(
+                        "p2_gpu_query_error", batch_seq=batch_seq,
+                        phase=item.get("phase"), stage="query",
+                        error=f"{type(exc).__name__}: {exc}",
+                        observed_perf=observed,
+                        repeat_id=item.get("repeat_id"),
+                        episode_id=item.get("episode_id"))
+                remaining.append(item)
+                continue
             if not done:
+                not_ready_count += 1
+                tracker.mark_not_ready(batch_seq, observed)
                 remaining.append(item)
                 continue
             try:
                 actual_ms = float(item["start"].elapsed_time(item["end"]))
-            except Exception:
+            except Exception as exc:
+                query_error_count += 1
+                tracker.mark_elapsed_error(
+                    batch_seq, f"{type(exc).__name__}: {exc}", observed)
+                if not item.get("elapsed_error_emitted"):
+                    item["elapsed_error_emitted"] = True
+                    self._p2_emit(
+                        "p2_gpu_query_error", batch_seq=batch_seq,
+                        phase=item.get("phase"), stage="elapsed_time",
+                        error=f"{type(exc).__name__}: {exc}",
+                        observed_perf=observed,
+                        repeat_id=item.get("repeat_id"),
+                        episode_id=item.get("episode_id"))
                 remaining.append(item)
                 continue
+            item_query_errors = tracker.query_errors_for(batch_seq)
+            tracker.complete(batch_seq, actual_ms, observed)
+            token_tracker.mark_gpu_done(batch_seq, observed)
+            ready_count += 1
             predicted_ms = float(item["predicted_ms"])
             if item["phase"] == "prefill":
                 updated = self._p2_cost_model.observe_prefill(
@@ -909,6 +1389,7 @@ class SlackStealingMixin:
             decision_error = (
                 actual_ms - float(decision_pred)
                 if decision_pred is not None else None)
+            observed_state = tracker.snapshot(time.perf_counter())
             self._p2_emit(
                 "p2_timing", batch_seq=item["batch_seq"],
                 repeat_id=item.get("repeat_id"),
@@ -947,8 +1428,34 @@ class SlackStealingMixin:
                     "prediction_entry_updates"),
                 prediction_source_context_bucket=item.get(
                     "prediction_source_context_bucket"),
-                model_updated=bool(updated))
+                model_updated=bool(updated),
+                event_ready=True,
+                completion_observed_perf=observed,
+                query_errors=item_query_errors,
+                submit_begin_perf=item.get("submit_begin_perf"),
+                submit_end_perf=item.get("submit_end_perf"),
+                predicted_finish_at_submit=item.get(
+                    "predicted_finish_at_submit"),
+                legacy_predicted_finish_at_submit=item.get(
+                    "legacy_predicted_finish_at_submit"),
+                raw_predicted_finish=observed_state.get(
+                    "raw_predicted_finish"),
+                corrected_predicted_finish=observed_state.get(
+                    "corrected_predicted_finish"),
+                remaining_gpu_old_ms=observed_state.get(
+                    "remaining_gpu_old_ms"),
+                remaining_gpu_corrected_ms=observed_state.get(
+                    "remaining_gpu_corrected_ms"),
+                remaining_gpu_used_ms=observed_state.get(
+                    "remaining_gpu_used_ms"),
+                overdue_unfinished=observed_state.get(
+                    "overdue_unfinished"),
+                inflight_count=observed_state.get("inflight_count"),
+                correction_reason=observed_state.get("correction_reason"))
         self._p2_pending_timing = remaining
+        tracker.set_poll_counts(
+            ready=ready_count, not_ready=not_ready_count,
+            query_error=query_error_count)
 
     def _p2_observe_timing(self, item: dict[str, Any]) -> None:
         self._p2_pending_timing.append(item)
@@ -970,10 +1477,48 @@ class SlackStealingMixin:
             default=0,
         )
         pending = list(getattr(self.prefill_manager, "pending_list", ()))
-        inflight = self._p2_inflight
-        inflight_token_eta = dict(getattr(inflight, "token_eta", {})) if inflight else {}
-        inflight_gpu_finish = (
-            getattr(inflight, "predicted_gpu_finish", None) if inflight else None)
+        tracker = self._p2_get_gpu_tracker()
+        token_tracker = self._p2_get_token_tracker()
+        correction = bool(getattr(self.p2_config, "gpu_correction", False))
+        gpu_state = tracker.snapshot(now)
+        legacy_inflight = self._p2_inflight
+        legacy_token_eta = (
+            dict(getattr(legacy_inflight, "token_eta", {}))
+            if legacy_inflight else {})
+        legacy_finish = (
+            getattr(legacy_inflight, "predicted_gpu_finish", None)
+            if legacy_inflight else None)
+        legacy_remaining_ms = max(
+            0.0,
+            ((legacy_finish if legacy_finish is not None else now) - now)
+            * 1000.0)
+        if correction:
+            inflight_token_eta, deadline_sources = (
+                token_tracker.latest_eta_by_uid(
+                    now, self.p2_config.handoff_ms / 1000.0))
+            plan_inflight_token_eta = inflight_token_eta
+            inflight_gpu_finish = None
+            remaining_gpu_ms = gpu_state["remaining_gpu_used_ms"]
+            plan_overdue = bool(gpu_state["overdue_unfinished"])
+        else:
+            plan_inflight_token_eta = legacy_token_eta
+            deadline_sources = {}
+            inflight_gpu_finish = legacy_finish
+            remaining_gpu_ms = None
+            plan_overdue = False
+        gpu_fields = dict(gpu_state)
+        gpu_fields.update({
+            "decision_now_perf": now,
+            "gpu_correction": correction,
+            "overdue_unfinished_detected": bool(
+                gpu_state["overdue_unfinished"]),
+            "legacy_remaining_gpu_ms": legacy_remaining_ms,
+            "token_pending_count": token_tracker.pending_count(),
+            "remaining_gpu_used_ms": (
+                remaining_gpu_ms
+                if remaining_gpu_ms is not None
+                else legacy_remaining_ms),
+        })
         p1_mode = getattr(self, "p1_mode", "off")
         p1_overlap = bool(getattr(self, "p1_overlap_scheduling", True))
         supports = bool(getattr(self.engine, "supports_hidden_only", False))
@@ -983,7 +1528,7 @@ class SlackStealingMixin:
             decode_runnable=decode_runnable,
             decode_uids=decode_uids,
             last_token_times=self._p2_last_token_times,
-            inflight_token_eta=inflight_token_eta,
+            inflight_token_eta=plan_inflight_token_eta,
             inflight_gpu_finish=inflight_gpu_finish,
             pending_list=pending,
             prefill_budget=int(self.prefill_budget),
@@ -994,6 +1539,10 @@ class SlackStealingMixin:
             p1_mode=p1_mode,
             p1_overlap=p1_overlap,
             supports_hidden_only=supports,
+            remaining_gpu_ms=remaining_gpu_ms,
+            overdue_unfinished=plan_overdue,
+            deadline_sources=deadline_sources,
+            gpu_observations=gpu_fields,
         )
         fields = dict(plan.fields)
         batch = None
@@ -1105,26 +1654,54 @@ class SlackStealingMixin:
             predicted_ms, pred_info = (
                 self._p2_cost_model.predict_decode_detail(
                     batch_size, context_tokens))
+        tracker = self._p2_get_gpu_tracker()
+        token_tracker = self._p2_get_token_tracker()
+        correction = bool(getattr(self.p2_config, "gpu_correction", False))
         previous = self._p2_inflight
-        now = time.perf_counter()
+        legacy_now = time.perf_counter()
         previous_finish = (
             getattr(previous, "predicted_gpu_finish", None) if previous else None)
-        gpu_start = max(now, previous_finish if previous_finish is not None else now)
-        predicted_finish = gpu_start + predicted_ms / 1000.0
-        token_eta = {
-            uid: predicted_finish + self.p2_config.handoff_ms / 1000.0
-            for uid in token_uids
-        }
+        legacy_gpu_start = max(
+            legacy_now,
+            previous_finish if previous_finish is not None else legacy_now)
+        legacy_predicted_finish = legacy_gpu_start + predicted_ms / 1000.0
+        batch_seq = int(getattr(batch, "p2_batch_seq", -1))
+        request_uids = [int(req.uid) for req in batch.reqs]
         torch_module = self._p2_torch
         start_event = None
         end_event = None
         if torch_module is not None:
             start_event = torch_module.cuda.Event(enable_timing=True)
             end_event = torch_module.cuda.Event(enable_timing=True)
+        submit_begin = time.perf_counter()
+        gpu_item = tracker.add(
+            batch_seq=batch_seq,
+            phase="prefill" if is_prefill else "decode",
+            submit_begin_perf=submit_begin,
+            predicted_ms=predicted_ms,
+            start_event=start_event,
+            end_event=end_event,
+            request_uids=request_uids,
+            token_uids=token_uids,
+        )
+        predicted_finish = (
+            gpu_item.predicted_finish_at_submit
+            if correction else legacy_predicted_finish)
+        token_eta = {
+            uid: predicted_finish + self.p2_config.handoff_ms / 1000.0
+            for uid in token_uids
+        }
+        token_tracker.add(
+            batch_seq, token_uids,
+            predicted_finish + self.p2_config.handoff_ms / 1000.0)
+        if start_event is not None:
             start_event.record(self.engine.stream)
         output = super()._forward(forward_input)
         if end_event is not None:
             end_event.record(self.engine.stream)
+        submit_end = time.perf_counter()
+        tracker.set_submit_end(batch_seq, submit_end)
+        if end_event is not None:
             batch_seq = getattr(batch, "p2_batch_seq", None)
             decisions = getattr(self, "_p2_batch_decisions", {}) or {}
             decision = (decisions.get(int(batch_seq), {})
@@ -1158,6 +1735,13 @@ class SlackStealingMixin:
                 "decision_entry_updates": decision.get("entry_updates"),
                 "start": start_event,
                 "end": end_event,
+                "submit_begin_perf": submit_begin,
+                "submit_end_perf": submit_end,
+                "predicted_finish_at_submit":
+                    gpu_item.predicted_finish_at_submit,
+                "legacy_predicted_finish_at_submit":
+                    legacy_predicted_finish,
+                "gpu_correction": correction,
             })
         self._p2_inflight = InflightBatch(
             batch=batch, predicted_gpu_finish=predicted_finish,
@@ -1171,11 +1755,26 @@ class SlackStealingMixin:
         if last_data is None:
             return super()._process_last_data(last_data)
         batch = last_data[0].batch
+        process_begin = time.perf_counter()
+        batch_seq = int(getattr(batch, "p2_batch_seq", -1))
+        token_uids = [int(uid) for uid in getattr(batch, "p2_token_uids", ())]
         self._p2_poll_timings()
         result = super()._process_last_data(last_data)
         emitted_at = time.perf_counter()
-        for uid in getattr(batch, "p2_token_uids", ()):
+        for uid in token_uids:
             self._p2_last_token_times[int(uid)] = emitted_at
+        token_tracker = self._p2_get_token_tracker()
+        token_tracker.remove_batch(batch_seq)
+        self._p2_emit(
+            "p2_result", batch_seq=batch_seq,
+            phase=("prefill" if bool(getattr(batch, "is_prefill", False))
+                   else "decode"),
+            request_uids=[int(req.uid) for req in batch.reqs],
+            token_uids=token_uids,
+            p1_skip=bool(getattr(batch, "p1_skip_output", False)),
+            process_begin_perf=process_begin,
+            process_end_perf=emitted_at,
+            token_pending_after=token_tracker.pending_count())
         inflight = self._p2_inflight
         if inflight is not None and getattr(inflight, "batch", None) is batch:
             self._p2_inflight = None
@@ -1220,6 +1819,9 @@ __all__ = [
     "CANDIDATES_ENV",
     "CostModel",
     "DEFAULT_CANDIDATES",
+    "GPU_CORRECTION_ENV",
+    "GpuWorkItem",
+    "GpuWorkTracker",
     "InflightBatch",
     "PolicyConfig",
     "POLICIES",
@@ -1230,6 +1832,7 @@ __all__ = [
     "RoundRobinMixin",
     "SlackPlan",
     "SlackStealingMixin",
+    "TokenDeliveryTracker",
     "context_bucket",
     "config_from_env",
     "expected_prefill_tokens",

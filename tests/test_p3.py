@@ -46,6 +46,43 @@ class TestP3Plan(unittest.TestCase):
         self.assertEqual(len(plan), 4)
         self.assertTrue(all(item["episodes"] == 3 for item in plan))
 
+    def test_p3_2_profile_groups(self):
+        config = p3_3060.P3_2_GROUP_CONFIG
+        self.assertEqual(set(config), {"A", "B", "C"})
+        self.assertFalse(config["A"]["gpu_correction"])
+        self.assertTrue(config["B"]["gpu_correction"])
+        self.assertEqual(config["C"]["policy"], "round_robin")
+        self.assertEqual(config["A"]["retention"], "retain_all")
+        plan = p3_3060.build_plan(
+            "pilot", ["A", "B", "C"], repeats=3, episodes=10,
+            prompt_episodes=30, slo_ms=50.0, group_config=config)
+        self.assertEqual(len(plan), 9)
+        self.assertTrue(all(item["episodes"] == 10 for item in plan))
+        self.assertTrue(any(item["gpu_correction"] for item in plan))
+
+    def test_control_ack_expectation_follows_retention_not_group_name(self):
+        class FakeTail:
+            def __init__(self, event):
+                self.event = event
+            def wait_for_control(self, cmd, timeout):
+                return self.event
+        for retention, restored in (
+                ("retain_all", []),
+                ("reset_all", ["prefill", "decode"]),
+                ("reset_decode", ["decode"]),
+                ("none", [])):
+            event = {
+                "action": "episode_end", "retention": retention,
+                "restored": restored,
+            }
+            item = {
+                "group": "A", "retention": retention,
+            }
+            self.assertEqual(
+                p3_3060._control_ack_event(
+                    item, 1, FakeTail(event), 1.0)["restored"],
+                restored)
+
 
 class TestP3ControlTail(unittest.TestCase):
     def test_wait_for_control_reads_only_matching_command(self):
