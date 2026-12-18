@@ -15,6 +15,7 @@ import json
 import os
 import struct
 import sys
+import threading
 import time
 from typing import Any, Callable
 
@@ -44,6 +45,7 @@ class Recorder:
         self.dropped = 0
         self.error: str | None = None
         self._handle = open(path, "a", encoding="utf-8", buffering=1)
+        self._lock = threading.Lock()
 
     def emit(self, event: str, **fields: Any) -> None:
         if self._handle is None or self._handle.closed:
@@ -51,7 +53,10 @@ class Recorder:
         record = {"e": event, "t": time.perf_counter()}
         record.update(fields)
         try:
-            self._handle.write(json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n")
+            with self._lock:
+                self._handle.write(
+                    json.dumps(record, separators=(",", ":"),
+                               ensure_ascii=False) + "\n")
         except Exception as exc:  # pragma: no cover - 防御性分支
             self.dropped += 1
             self.error = f"{type(exc).__name__}: {exc}"
@@ -63,8 +68,9 @@ class Recorder:
                 pass
 
     def close(self) -> None:
-        if self._handle is not None and not self._handle.closed:
-            self._handle.close()
+        with self._lock:
+            if self._handle is not None and not self._handle.closed:
+                self._handle.close()
 
 
 def install(scheduler: Any, record: Record) -> None:
@@ -278,6 +284,10 @@ def boot_facts(config: Any, engine: Any, torch_module: Any) -> dict[str, Any]:
         "slack_init_decode_ms": os.environ.get(
             "AGENTSERVE_SLACK_INIT_DECODE_MS"),
         "slack_ewma_alpha": os.environ.get("AGENTSERVE_SLACK_EWMA_ALPHA"),
+        "cost_retention": os.environ.get(
+            "AGENTSERVE_COST_RETENTION", "none"),
+        "cost_control": os.environ.get("AGENTSERVE_COST_CONTROL"),
+        "p3_repeat_id": os.environ.get("AGENTSERVE_P3_REPEAT_ID"),
         "dtype": str(config.dtype),
         "model_path": str(config.model_path),
         "page_table_shape": [int(item) for item in engine.page_table.shape],

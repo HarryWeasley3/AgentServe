@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 import math
 import os
+import threading
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
@@ -38,6 +40,9 @@ INIT_PREFILL_RATE_ENV = "AGENTSERVE_SLACK_INIT_PREFILL_MS_PER_TOKEN"
 INIT_DECODE_ENV = "AGENTSERVE_SLACK_INIT_DECODE_MS"
 ALPHA_ENV = "AGENTSERVE_SLACK_EWMA_ALPHA"
 CALIBRATION_ENV = "AGENTSERVE_SLACK_CALIBRATION"
+COST_CONTROL_ENV = "AGENTSERVE_COST_CONTROL"
+COST_RETENTION_ENV = "AGENTSERVE_COST_RETENTION"
+P3_REPEAT_ENV = "AGENTSERVE_P3_REPEAT_ID"
 
 DEFAULT_CANDIDATES = (64, 128, 256, 512, 1024, 2048)
 
@@ -153,13 +158,33 @@ class CostModel:
     outlier_factor: float = 8.0
     prefill: dict[tuple[bool, int, int], float] = field(default_factory=dict)
     decode: dict[tuple[int, int], float] = field(default_factory=dict)
+    prefill_updates: dict[tuple[bool, int, int], int] = field(
+        default_factory=dict)
+    decode_updates: dict[tuple[int, int], int] = field(
+        default_factory=dict)
 
-    def _lookup_prefill(
+    def _lookup_prefill_info(
         self, skip: bool, token_bucket: int, ctx_bucket: int,
-    ) -> float | None:
+    ) -> tuple[float | None, str, int | None, dict[str, Any]]:
+        table_entries = len(self.prefill)
+        table_updates = sum(self.prefill_updates.values())
+        bucket_entries = sum(
+            1 for (key_skip, key_tokens, _) in self.prefill
+            if key_skip == skip and key_tokens == token_bucket)
+        bucket_updates = sum(
+            count for (key_skip, key_tokens, _), count
+            in self.prefill_updates.items()
+            if key_skip == skip and key_tokens == token_bucket)
         exact = self.prefill.get((skip, token_bucket, ctx_bucket))
         if exact is not None:
-            return exact
+            key = (skip, token_bucket, ctx_bucket)
+            return exact, "exact", ctx_bucket, {
+                "table_entries": table_entries,
+                "table_updates": table_updates,
+                "bucket_entries": bucket_entries,
+                "available_history": bucket_updates,
+                "entry_updates": int(self.prefill_updates.get(key, 0)),
+            }
         best_ctx: int | None = None
         best: float | None = None
         for (key_skip, key_tokens, key_ctx), value in self.prefill.items():
@@ -167,14 +192,43 @@ class CostModel:
                 continue
             if best_ctx is None or key_ctx > best_ctx:
                 best_ctx, best = key_ctx, value
-        return best
+        if best is not None:
+            key = (skip, token_bucket, int(best_ctx))
+            return best, "borrow_lower_context", int(best_ctx), {
+                "table_entries": table_entries,
+                "table_updates": table_updates,
+                "bucket_entries": bucket_entries,
+                "available_history": bucket_updates,
+                "entry_updates": int(self.prefill_updates.get(key, 0)),
+            }
+        return None, "initial", None, {
+            "table_entries": table_entries,
+            "table_updates": table_updates,
+            "bucket_entries": bucket_entries,
+            "available_history": bucket_updates,
+            "entry_updates": 0,
+        }
 
-    def _lookup_decode(
+    def _lookup_decode_info(
         self, batch_size: int, ctx_bucket: int,
-    ) -> float | None:
+    ) -> tuple[float | None, str, int | None, dict[str, Any]]:
+        table_entries = len(self.decode)
+        table_updates = sum(self.decode_updates.values())
+        bucket_entries = sum(
+            1 for (key_batch, _) in self.decode if key_batch == batch_size)
+        bucket_updates = sum(
+            count for (key_batch, _), count in self.decode_updates.items()
+            if key_batch == batch_size)
         exact = self.decode.get((batch_size, ctx_bucket))
         if exact is not None:
-            return exact
+            key = (batch_size, ctx_bucket)
+            return exact, "exact", ctx_bucket, {
+                "table_entries": table_entries,
+                "table_updates": table_updates,
+                "bucket_entries": bucket_entries,
+                "available_history": bucket_updates,
+                "entry_updates": int(self.decode_updates.get(key, 0)),
+            }
         best_ctx: int | None = None
         best: float | None = None
         for (key_batch, key_ctx), value in self.decode.items():
@@ -182,28 +236,74 @@ class CostModel:
                 continue
             if best_ctx is None or key_ctx > best_ctx:
                 best_ctx, best = key_ctx, value
-        return best
+        if best is not None:
+            key = (batch_size, int(best_ctx))
+            return best, "borrow_lower_context", int(best_ctx), {
+                "table_entries": table_entries,
+                "table_updates": table_updates,
+                "bucket_entries": bucket_entries,
+                "available_history": bucket_updates,
+                "entry_updates": int(self.decode_updates.get(key, 0)),
+            }
+        return None, "initial", None, {
+            "table_entries": table_entries,
+            "table_updates": table_updates,
+            "bucket_entries": bucket_entries,
+            "available_history": bucket_updates,
+            "entry_updates": 0,
+        }
+
+    def _empty_prediction_info(self) -> dict[str, Any]:
+        return {
+            "table_entries": len(self.prefill),
+            "table_updates": sum(self.prefill_updates.values()),
+            "bucket_entries": 0,
+            "available_history": 0,
+            "entry_updates": 0,
+        }
+
+    def predict_prefill_detail(
+        self, tokens: int, p1_skip: bool, context_tokens: int = 0,
+    ) -> tuple[float, dict[str, Any]]:
+        tokens = max(0, int(tokens))
+        if tokens == 0:
+            return 0.0, {
+                "source": "empty", "table_entries": len(self.prefill),
+                "table_updates": sum(self.prefill_updates.values()),
+                "bucket_entries": 0, "available_history": 0,
+                "entry_updates": 0,
+            }
+        value, source, used_ctx, info = self._lookup_prefill_info(
+            bool(p1_skip), prefill_bucket(tokens),
+            context_bucket(context_tokens))
+        if value is not None:
+            return value, {"source": source,
+                           "source_context_bucket": used_ctx, **info}
+        fallback = self.initial_prefill_overhead_ms + (
+            self.initial_prefill_ms_per_token * tokens)
+        return fallback, {"source": "initial",
+                          "source_context_bucket": None, **info}
 
     def predict_prefill(
         self, tokens: int, p1_skip: bool, context_tokens: int = 0,
     ) -> float:
-        tokens = max(0, int(tokens))
-        if tokens == 0:
-            return 0.0
-        value = self._lookup_prefill(
-            bool(p1_skip), prefill_bucket(tokens), context_bucket(context_tokens))
+        return self.predict_prefill_detail(tokens, p1_skip, context_tokens)[0]
+
+    def predict_decode_detail(
+        self, batch_size: int, context_tokens: int = 0,
+    ) -> tuple[float, dict[str, Any]]:
+        batch_size = max(1, int(batch_size))
+        value, source, used_ctx, info = self._lookup_decode_info(
+            batch_size, context_bucket(context_tokens))
         if value is not None:
-            return value
-        return self.initial_prefill_overhead_ms + (
-            self.initial_prefill_ms_per_token * tokens)
+            return value, {"source": source,
+                           "source_context_bucket": used_ctx, **info}
+        # Conservative until the first observation for this batch size.
+        return self.initial_decode_ms * batch_size, {
+            "source": "initial", "source_context_bucket": None, **info}
 
     def predict_decode(self, batch_size: int, context_tokens: int = 0) -> float:
-        batch_size = max(1, int(batch_size))
-        value = self._lookup_decode(batch_size, context_bucket(context_tokens))
-        if value is not None:
-            return value
-        # Conservative until the first observation for this batch size.
-        return self.initial_decode_ms * batch_size
+        return self.predict_decode_detail(batch_size, context_tokens)[0]
 
     def observe_prefill(
         self, tokens: int, p1_skip: bool, ms: float,
@@ -217,8 +317,10 @@ class CostModel:
         ctx_bucket = context_bucket(context_tokens)
         key = (skip, token_bucket, ctx_bucket)
         old = self.prefill.get(key)
-        baseline = (old if old is not None else
-                    self._lookup_prefill(skip, token_bucket, ctx_bucket))
+        baseline, _, _, _ = self._lookup_prefill_info(
+            skip, token_bucket, ctx_bucket)
+        if old is not None:
+            baseline = old
         if baseline is None:
             baseline = self.initial_prefill_overhead_ms + (
                 self.initial_prefill_ms_per_token * tokens)
@@ -230,6 +332,7 @@ class CostModel:
             return False
         self.prefill[key] = ms if old is None else (
             self.alpha * ms + (1.0 - self.alpha) * old)
+        self.prefill_updates[key] = self.prefill_updates.get(key, 0) + 1
         return True
 
     def observe_decode(
@@ -241,8 +344,9 @@ class CostModel:
         ctx_bucket = context_bucket(context_tokens)
         key = (batch_size, ctx_bucket)
         old = self.decode.get(key)
-        baseline = (old if old is not None else
-                    self._lookup_decode(batch_size, ctx_bucket))
+        baseline, _, _, _ = self._lookup_decode_info(batch_size, ctx_bucket)
+        if old is not None:
+            baseline = old
         if baseline is None:
             baseline = self.initial_decode_ms * batch_size
         if self.outlier_factor > 0 and baseline > 0 and \
@@ -250,7 +354,63 @@ class CostModel:
             return False
         self.decode[key] = ms if old is None else (
             self.alpha * ms + (1.0 - self.alpha) * old)
+        self.decode_updates[key] = self.decode_updates.get(key, 0) + 1
         return True
+
+    def snapshot(self) -> dict[str, Any]:
+        """Deep copy the tables and update counts for later restoration."""
+        return {
+            "prefill": dict(self.prefill),
+            "decode": dict(self.decode),
+            "prefill_updates": dict(self.prefill_updates),
+            "decode_updates": dict(self.decode_updates),
+        }
+
+    def restore(self, snapshot: dict[str, Any], *,
+                prefill: bool = True, decode: bool = True) -> None:
+        if prefill:
+            self.prefill = dict(snapshot.get("prefill") or {})
+            self.prefill_updates = dict(
+                snapshot.get("prefill_updates") or {})
+        if decode:
+            self.decode = dict(snapshot.get("decode") or {})
+            self.decode_updates = dict(
+                snapshot.get("decode_updates") or {})
+
+    def table_sizes(self) -> dict[str, int]:
+        return {
+            "prefill_entries": len(self.prefill),
+            "decode_entries": len(self.decode),
+            "prefill_updates": sum(self.prefill_updates.values()),
+            "decode_updates": sum(self.decode_updates.values()),
+        }
+
+    def describe(self) -> dict[str, Any]:
+        """JSON-serializable full table/update snapshot for episode logs."""
+        return {
+            **self.table_sizes(),
+            "prefill_table": [
+                {
+                    "skip": bool(skip),
+                    "token_bucket": int(tokens),
+                    "context_bucket": int(ctx),
+                    "ms": round(float(value), 4),
+                    "updates": int(self.prefill_updates.get(
+                        (skip, tokens, ctx), 0)),
+                }
+                for (skip, tokens, ctx), value in sorted(self.prefill.items())
+            ],
+            "decode_table": [
+                {
+                    "batch_size": int(batch),
+                    "context_bucket": int(ctx),
+                    "ms": round(float(value), 4),
+                    "updates": int(self.decode_updates.get(
+                        (batch, ctx), 0)),
+                }
+                for (batch, ctx), value in sorted(self.decode.items())
+            ],
+        }
 
     def load_calibration(self, path: str | None) -> None:
         if not path:
@@ -425,7 +585,7 @@ def plan_slack(
         base = eta if eta is not None else (last if last is not None else now)
         deadlines.append(base + config.slo_ms / 1000.0)
     earliest = min(deadlines) if deadlines else now + config.slo_ms / 1000.0
-    decode_ms = cost_model.predict_decode(
+    decode_ms, decode_info = cost_model.predict_decode_detail(
         len(decode_uids), int(decode_context_tokens))
     prefill_context = pending_context_tokens(pending_list)
     slack_ms = ((earliest - effective_now) * 1000.0
@@ -443,12 +603,18 @@ def plan_slack(
             pending_list, candidate, p1_mode=p1_mode,
             p1_overlap=p1_overlap,
             supports_hidden_only=supports_hidden_only)
-        predicted_ms = cost_model.predict_prefill(
+        predicted_ms, pred_info = cost_model.predict_prefill_detail(
             tokens, skip, prefill_context)
         row = {
             "budget": int(candidate), "tokens": int(tokens),
             "predicted_skip": bool(skip),
             "predicted_ms": round(likely_float(predicted_ms), 4),
+            "prediction_source": pred_info.get("source"),
+            "source_context_bucket": pred_info.get("source_context_bucket"),
+            "available_history": pred_info.get("available_history"),
+            "table_entries": pred_info.get("table_entries"),
+            "bucket_entries": pred_info.get("bucket_entries"),
+            "entry_updates": pred_info.get("entry_updates"),
         }
         candidate_rows.append(row)
         if predicted_ms <= slack_ms:
@@ -475,6 +641,13 @@ def plan_slack(
                 "effective_now_rel_ms": round(
                     (effective_now - now) * 1000.0, 4),
                 "predicted_decode_ms": round(likely_float(decode_ms), 4),
+                "predicted_decode_source": decode_info.get("source"),
+                "predicted_decode_available_history": decode_info.get(
+                    "available_history"),
+                "predicted_decode_table_entries": decode_info.get(
+                    "table_entries"),
+                "predicted_decode_entry_updates": decode_info.get(
+                    "entry_updates"),
                 "candidates": candidate_rows,
             })
             return SlackPlan("decode", None, "no_slack", False, fields)
@@ -489,10 +662,21 @@ def plan_slack(
         "earliest_deadline_rel_ms": round((earliest - now) * 1000.0, 4),
         "effective_now_rel_ms": round((effective_now - now) * 1000.0, 4),
         "predicted_decode_ms": round(likely_float(decode_ms), 4),
+        "predicted_decode_source": decode_info.get("source"),
+        "predicted_decode_available_history": decode_info.get(
+            "available_history"),
+        "predicted_decode_table_entries": decode_info.get("table_entries"),
+        "predicted_decode_entry_updates": decode_info.get("entry_updates"),
         "candidates": candidate_rows,
         "expected_tokens": int(chosen["tokens"]),
         "predicted_skip": bool(chosen["predicted_skip"]),
         "predicted_prefill_ms": float(chosen["predicted_ms"]),
+        "predicted_source": chosen.get("prediction_source"),
+        "predicted_source_context_bucket": chosen.get("source_context_bucket"),
+        "predicted_available_history": chosen.get("available_history"),
+        "predicted_table_entries": chosen.get("table_entries"),
+        "predicted_bucket_entries": chosen.get("bucket_entries"),
+        "predicted_entry_updates": chosen.get("entry_updates"),
     })
     return SlackPlan(
         "prefill", int(chosen["budget"]), reason, bool(forced), fields)
@@ -564,11 +748,136 @@ class SlackStealingMixin:
         self._p2_pending_timing: list[dict[str, Any]] = []
         self._p2_decode_streak = 0
         self._p2_batch_seq = 0
+        self._p2_repeat_id = os.environ.get(P3_REPEAT_ENV)
+        self._p2_retention = (
+            os.environ.get(COST_RETENTION_ENV, "none").strip().lower())
+        self._p2_control_path = os.environ.get(COST_CONTROL_ENV) or None
+        self._p2_control_stat: tuple[int, int] | None = None
+        self._p2_control_cmd: int | None = None
+        self._p2_control_data: dict[str, Any] | None = None
+        self._p2_control_stop = threading.Event()
+        self._p2_control_thread: threading.Thread | None = None
+        self._p2_control_error: str | None = None
+        self._p2_episode_id: int | None = None
+        self._p2_baseline: dict[str, Any] | None = None
+        self._p2_batch_decisions: dict[int, dict[str, Any]] = {}
+        # The control thread is an out-of-band experiment controller.  It
+        # must not add a mutex to the normal scheduler hot path: the driver
+        # writes a command only after both requests complete and waits for
+        # its acknowledgement before the next Episode is submitted.  The
+        # controller therefore polls/applies only when no batch, request or
+        # pending timing observation is active, and the scheduler entry
+        # points remain lock-free.
+        self._p2_lock = None
 
     def _p2_emit(self, event: str, **fields: Any) -> None:
         recorder = getattr(self, "v02_recorder", None)
         if recorder is not None:
             recorder.emit(event, **fields)
+
+    def _p2_ensure_control_thread(self) -> None:
+        if (not getattr(self, "_p2_control_path", None)
+                or getattr(self, "_p2_control_thread", None) is not None):
+            return
+        thread = threading.Thread(
+            target=self._p2_control_loop,
+            name="p2-cost-control",
+            daemon=True,
+        )
+        self._p2_control_thread = thread
+        thread.start()
+
+    def _p2_has_active_work(self) -> bool:
+        return bool(
+            getattr(self.prefill_manager, "runnable", False)
+            or getattr(self.decode_manager, "runnable", False)
+            or self._p2_inflight is not None
+        )
+
+    def _p2_control_loop(self) -> None:
+        path = Path(self._p2_control_path or "")
+        while not self._p2_control_stop.is_set():
+            try:
+                if not self._p2_control_path:
+                    return
+                try:
+                    stat = os.stat(path)
+                except FileNotFoundError:
+                    self._p2_control_stop.wait(0.01)
+                    continue
+                signature = (int(stat.st_mtime_ns), int(stat.st_size))
+                payload: dict[str, Any] | None = None
+                if signature != self._p2_control_stat:
+                    text = path.read_text(encoding="utf-8")
+                    data = json.loads(text)
+                    self._p2_control_stat = signature
+                    if int(data.get("cmd", -1)) != self._p2_control_cmd:
+                        payload = data
+                if payload is not None:
+                    self._p2_control_data = payload
+                if self._p2_control_data is not None:
+                    # Never touch the cost table or the timing deque while
+                    # the scheduler owns an active batch.  The driver's
+                    # episode protocol keeps the next request on the wire
+                    # until this controller has acknowledged the command.
+                    if not self._p2_has_active_work():
+                        # Flush all completed CUDA-event observations from
+                        # the previous episode before changing table state.
+                        self._p2_poll_timings()
+                        if not self._p2_pending_timing:
+                            self._p2_apply_control(self._p2_control_data)
+                            self._p2_control_data = None
+            except Exception as exc:  # noqa: BLE001
+                self._p2_control_error = f"{type(exc).__name__}: {exc}"
+                self._p2_emit("p2_cost_control_error",
+                              error=self._p2_control_error,
+                              repeat_id=self._p2_repeat_id)
+                self._p2_control_stop.wait(0.05)
+                continue
+            self._p2_control_stop.wait(0.005)
+
+    def _p2_apply_control(self, data: dict[str, Any]) -> None:
+        cmd = int(data.get("cmd", -1))
+        action = str(data.get("action", "unknown"))
+        episode_id = data.get("episode_id")
+        next_episode_id = data.get("next_episode_id")
+        repeat_id = data.get("repeat_id", self._p2_repeat_id)
+        restored: list[str] = []
+        state: dict[str, Any] | None = None
+        after: dict[str, Any] | None = None
+        if action == "baseline":
+            self._p2_baseline = self._p2_cost_model.snapshot()
+            state = self._p2_cost_model.describe()
+            after = self._p2_cost_model.table_sizes()
+        elif action == "episode_end":
+            state = self._p2_cost_model.describe()
+            if self._p2_baseline is None:
+                restored = []
+            elif self._p2_retention == "reset_all":
+                self._p2_cost_model.restore(
+                    self._p2_baseline, prefill=True, decode=True)
+                restored = ["prefill", "decode"]
+            elif self._p2_retention == "reset_decode":
+                self._p2_cost_model.restore(
+                    self._p2_baseline, prefill=False, decode=True)
+                restored = ["decode"]
+            # retain_all / none deliberately keep the learned tables.
+            after = self._p2_cost_model.table_sizes()
+        else:
+            state = self._p2_cost_model.describe()
+            after = self._p2_cost_model.table_sizes()
+        self._p2_episode_id = (
+            int(next_episode_id) if next_episode_id is not None else None)
+        self._p2_control_cmd = cmd
+        self._p2_emit(
+            "p2_cost_control", cmd=cmd, action=action,
+            repeat_id=repeat_id, policy=POLICY_SLACK,
+            episode_id=episode_id, next_episode_id=next_episode_id,
+            retention=self._p2_retention,
+            restored=restored, state=state, after=after,
+            baseline_present=self._p2_baseline is not None,
+            current_episode_id=self._p2_episode_id,
+        )
 
     def _p2_poll_timings(self) -> None:
         if self._p2_torch is None:
@@ -596,14 +905,48 @@ class SlackStealingMixin:
                 updated = self._p2_cost_model.observe_decode(
                     item["batch_size"], actual_ms,
                     item["context_tokens"])
+            decision_pred = item.get("decision_predicted_ms")
+            decision_error = (
+                actual_ms - float(decision_pred)
+                if decision_pred is not None else None)
             self._p2_emit(
                 "p2_timing", batch_seq=item["batch_seq"],
+                repeat_id=item.get("repeat_id"),
+                episode_id=item.get("episode_id"),
+                policy=POLICY_SLACK,
+                request_uids=list(item.get("request_uids") or []),
                 phase=item["phase"], tokens=item["tokens"],
                 batch_size=item["batch_size"], p1_skip=item["p1_skip"],
                 context_tokens=item["context_tokens"],
                 predicted_ms=round(predicted_ms, 4),
                 actual_ms=round(actual_ms, 4),
                 error_ms=round(actual_ms - predicted_ms, 4),
+                decision_predicted_ms=(
+                    round(float(decision_pred), 4)
+                    if decision_pred is not None else None),
+                decision_prediction_source=item.get(
+                    "decision_prediction_source"),
+                decision_available_history=item.get(
+                    "decision_available_history"),
+                decision_table_entries=item.get(
+                    "decision_table_entries"),
+                decision_entry_updates=item.get(
+                    "decision_entry_updates"),
+                decision_error_ms=(
+                    round(float(decision_error), 4)
+                    if decision_error is not None else None),
+                decision_actual=item.get("decision_actual"),
+                prediction_source=item.get("prediction_source"),
+                prediction_available_history=item.get(
+                    "prediction_available_history"),
+                prediction_table_entries=item.get(
+                    "prediction_table_entries"),
+                prediction_bucket_entries=item.get(
+                    "prediction_bucket_entries"),
+                prediction_entry_updates=item.get(
+                    "prediction_entry_updates"),
+                prediction_source_context_bucket=item.get(
+                    "prediction_source_context_bucket"),
                 model_updated=bool(updated))
         self._p2_pending_timing = remaining
 
@@ -611,6 +954,10 @@ class SlackStealingMixin:
         self._p2_pending_timing.append(item)
 
     def _select_next_batch(self) -> Any:
+        self._p2_ensure_control_thread()
+        return self._p2_select_next_batch_impl()
+
+    def _p2_select_next_batch_impl(self) -> Any:
         policy_ms_start = time.perf_counter()
         self._p2_poll_timings()
         now = time.perf_counter()
@@ -667,6 +1014,41 @@ class SlackStealingMixin:
             batch.p2_batch_seq = self._p2_batch_seq
             fields["batch_seq"] = self._p2_batch_seq
             fields["actual_decision"] = actual_decision
+            decisions = getattr(self, "_p2_batch_decisions", None)
+            if decisions is None:
+                decisions = {}
+                self._p2_batch_decisions = decisions
+            decision_info: dict[str, Any] = {
+                "decision": actual_decision,
+                "episode_id": getattr(self, "_p2_episode_id", None),
+                "repeat_id": getattr(self, "_p2_repeat_id", None),
+                "predicted_ms": None,
+                "source": None,
+                "available_history": None,
+                "table_entries": None,
+                "entry_updates": None,
+            }
+            if actual_decision == "prefill":
+                decision_info.update({
+                    "predicted_ms": fields.get("predicted_prefill_ms"),
+                    "source": fields.get("predicted_source"),
+                    "available_history": fields.get(
+                        "predicted_available_history"),
+                    "table_entries": fields.get("predicted_table_entries"),
+                    "entry_updates": fields.get("predicted_entry_updates"),
+                })
+            elif actual_decision.startswith("decode"):
+                decision_info.update({
+                    "predicted_ms": fields.get("predicted_decode_ms"),
+                    "source": fields.get("predicted_decode_source"),
+                    "available_history": fields.get(
+                        "predicted_decode_available_history"),
+                    "table_entries": fields.get(
+                        "predicted_decode_table_entries"),
+                    "entry_updates": fields.get(
+                        "predicted_decode_entry_updates"),
+                })
+            decisions[int(self._p2_batch_seq)] = decision_info
             if actual_decision == "prefill":
                 self._p2_decode_streak = 0
             elif actual_decision.startswith("decode"):
@@ -676,6 +1058,8 @@ class SlackStealingMixin:
                     self._p2_decode_streak = 0
         else:
             fields["actual_decision"] = "idle_or_none"
+        fields["repeat_id"] = getattr(self, "_p2_repeat_id", None)
+        fields["episode_id"] = getattr(self, "_p2_episode_id", None)
         fields["policy_ms"] = round(
             (time.perf_counter() - policy_ms_start) * 1000.0, 4)
         self.p2_last_decision = fields
@@ -684,6 +1068,9 @@ class SlackStealingMixin:
         return self._prepare_batch(batch)
 
     def _forward(self, forward_input: Any) -> Any:
+        return self._p2_forward_impl(forward_input)
+
+    def _p2_forward_impl(self, forward_input: Any) -> Any:
         batch = forward_input.batch
         is_prefill = bool(batch.is_prefill)
         p1_skip = bool(getattr(batch, "p1_skip_output", False))
@@ -710,12 +1097,14 @@ class SlackStealingMixin:
         else:
             token_uids = [int(req.uid) for req in batch.reqs]
         batch.p2_token_uids = token_uids
-        predicted_ms = (
-            self._p2_cost_model.predict_prefill(
-                tokens, p1_skip, context_tokens)
-            if is_prefill
-            else self._p2_cost_model.predict_decode(batch_size, context_tokens)
-        )
+        if is_prefill:
+            predicted_ms, pred_info = (
+                self._p2_cost_model.predict_prefill_detail(
+                    tokens, p1_skip, context_tokens))
+        else:
+            predicted_ms, pred_info = (
+                self._p2_cost_model.predict_decode_detail(
+                    batch_size, context_tokens))
         previous = self._p2_inflight
         now = time.perf_counter()
         previous_finish = (
@@ -736,14 +1125,37 @@ class SlackStealingMixin:
         output = super()._forward(forward_input)
         if end_event is not None:
             end_event.record(self.engine.stream)
+            batch_seq = getattr(batch, "p2_batch_seq", None)
+            decisions = getattr(self, "_p2_batch_decisions", {}) or {}
+            decision = (decisions.get(int(batch_seq), {})
+                        if batch_seq is not None else {})
             self._p2_observe_timing({
-                "batch_seq": getattr(batch, "p2_batch_seq", None),
+                "batch_seq": batch_seq,
+                "repeat_id": getattr(self, "_p2_repeat_id", None),
+                "episode_id": getattr(self, "_p2_episode_id", None),
+                "request_uids": [int(req.uid) for req in batch.reqs],
                 "phase": "prefill" if is_prefill else "decode",
                 "tokens": tokens,
                 "batch_size": batch_size,
                 "p1_skip": p1_skip,
                 "context_tokens": context_tokens,
                 "predicted_ms": predicted_ms,
+                "prediction_source": pred_info.get("source"),
+                "prediction_source_context_bucket": pred_info.get(
+                    "source_context_bucket"),
+                "prediction_available_history": pred_info.get(
+                    "available_history"),
+                "prediction_table_entries": pred_info.get("table_entries"),
+                "prediction_bucket_entries": pred_info.get(
+                    "bucket_entries"),
+                "prediction_entry_updates": pred_info.get("entry_updates"),
+                "decision_actual": decision.get("decision"),
+                "decision_predicted_ms": decision.get("predicted_ms"),
+                "decision_prediction_source": decision.get("source"),
+                "decision_available_history": decision.get(
+                    "available_history"),
+                "decision_table_entries": decision.get("table_entries"),
+                "decision_entry_updates": decision.get("entry_updates"),
                 "start": start_event,
                 "end": end_event,
             })
@@ -753,6 +1165,9 @@ class SlackStealingMixin:
         return output
 
     def _process_last_data(self, last_data: Any) -> Any:
+        return self._p2_process_last_data_impl(last_data)
+
+    def _p2_process_last_data_impl(self, last_data: Any) -> Any:
         if last_data is None:
             return super()._process_last_data(last_data)
         batch = last_data[0].batch

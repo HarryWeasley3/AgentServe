@@ -292,6 +292,41 @@ class TestCostModel(unittest.TestCase):
         self.assertEqual(model.predict_prefill(128, True), 11.0)
         self.assertEqual(model.predict_decode(1), 8.0)
 
+    def test_prediction_source_history_and_snapshot_restore(self):
+        model = p2_scheduler.CostModel(
+            initial_prefill_overhead_ms=9.0,
+            initial_prefill_ms_per_token=0.05,
+            initial_decode_ms=15.0)
+        value, info = model.predict_prefill_detail(128, False, 0)
+        self.assertAlmostEqual(value, 15.4)
+        self.assertEqual(info["source"], "initial")
+        self.assertEqual(info["available_history"], 0)
+        model.observe_prefill(128, False, 20.0, 0)
+        model.observe_prefill(128, False, 24.0, 0)
+        value, info = model.predict_prefill_detail(128, False, 0)
+        self.assertEqual(value, 20.8)
+        self.assertEqual(info["source"], "exact")
+        self.assertEqual(info["entry_updates"], 2)
+        self.assertEqual(info["bucket_entries"], 1)
+        self.assertEqual(info["available_history"], 2)
+        value, info = model.predict_prefill_detail(128, False, 1024)
+        self.assertEqual(info["source"], "borrow_lower_context")
+        self.assertEqual(value, 20.8)
+        self.assertEqual(info["source_context_bucket"], 0)
+        snapshot = model.snapshot()
+        model.observe_prefill(128, False, 28.0, 1024)
+        model.observe_decode(1, 12.0, 0)
+        self.assertEqual(model.table_sizes()["decode_updates"], 1)
+        model.restore(snapshot, prefill=True, decode=False)
+        self.assertEqual(model.table_sizes()["prefill_entries"], 1)
+        self.assertEqual(model.table_sizes()["decode_updates"], 1)
+        model.restore(snapshot, prefill=False, decode=True)
+        self.assertEqual(model.table_sizes()["decode_entries"], 0)
+        self.assertEqual(model.table_sizes()["decode_updates"], 0)
+        self.assertEqual(model.table_sizes()["prefill_entries"], 1)
+        described = model.describe()
+        self.assertEqual(described["prefill_table"][0]["updates"], 2)
+
 
 class TestSlackRuntime(unittest.TestCase):
     def make(self, *, prefill: bool, decode: bool):
@@ -345,6 +380,83 @@ class TestSlackRuntime(unittest.TestCase):
         self.assertEqual(runtime.p2_last_decision["decision"],
                          "decode_fallback")
         self.assertEqual(runtime._p2_decode_streak, 1)
+
+
+class TestCostControl(unittest.TestCase):
+    class Recorder:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event, **fields):
+            self.events.append({"e": event, **fields})
+
+    def make(self, retention="reset_all"):
+        runtime = object.__new__(p2_scheduler.SlackStealingMixin)
+        runtime._p2_cost_model = p2_scheduler.CostModel(
+            initial_prefill_overhead_ms=9.0,
+            initial_prefill_ms_per_token=0.05,
+            initial_decode_ms=15.0)
+        runtime._p2_retention = retention
+        runtime._p2_repeat_id = "0"
+        runtime._p2_episode_id = None
+        runtime._p2_baseline = None
+        runtime._p2_control_cmd = None
+        runtime._p2_control_error = None
+        runtime.v02_recorder = self.Recorder()
+        return runtime
+
+    def test_baseline_and_reset_all_restores_tables_and_update_counts(self):
+        runtime = self.make("reset_all")
+        model = runtime._p2_cost_model
+        model.observe_prefill(128, False, 20.0, 0)
+        runtime._p2_apply_control({
+            "cmd": 1, "action": "baseline", "episode_id": 0,
+            "next_episode_id": 1, "repeat_id": 0})
+        self.assertEqual(runtime._p2_episode_id, 1)
+        self.assertEqual(runtime._p2_baseline["prefill_updates"][
+            (False, 128, 0)], 1)
+        model.observe_prefill(128, False, 28.0, 0)
+        model.observe_decode(1, 12.0, 0)
+        runtime._p2_apply_control({
+            "cmd": 2, "action": "episode_end", "episode_id": 1,
+            "next_episode_id": 2, "repeat_id": 0})
+        self.assertEqual(runtime._p2_episode_id, 2)
+        self.assertEqual(model.table_sizes()["prefill_entries"], 1)
+        self.assertEqual(model.table_sizes()["decode_entries"], 0)
+        self.assertEqual(model.table_sizes()["prefill_updates"], 1)
+        event = runtime.v02_recorder.events[-1]
+        self.assertEqual(event["action"], "episode_end")
+        self.assertEqual(event["restored"], ["prefill", "decode"])
+        self.assertEqual(event["state"]["prefill_updates"], 2)
+
+    def test_reset_decode_keeps_prefill_and_retain_all_keeps_both(self):
+        runtime = self.make("reset_decode")
+        model = runtime._p2_cost_model
+        runtime._p2_apply_control({
+            "cmd": 1, "action": "baseline", "episode_id": 0,
+            "next_episode_id": 1, "repeat_id": 0})
+        model.observe_prefill(256, False, 30.0, 0)
+        model.observe_decode(1, 12.0, 0)
+        runtime._p2_apply_control({
+            "cmd": 2, "action": "episode_end", "episode_id": 1,
+            "next_episode_id": None, "repeat_id": 0})
+        self.assertEqual(model.table_sizes()["prefill_entries"], 1)
+        self.assertEqual(model.table_sizes()["decode_entries"], 0)
+        self.assertEqual(
+            runtime.v02_recorder.events[-1]["restored"], ["decode"])
+        runtime = self.make("retain_all")
+        model = runtime._p2_cost_model
+        runtime._p2_apply_control({
+            "cmd": 1, "action": "baseline", "episode_id": 0,
+            "next_episode_id": 1, "repeat_id": 0})
+        model.observe_prefill(256, False, 30.0, 0)
+        model.observe_decode(1, 12.0, 0)
+        runtime._p2_apply_control({
+            "cmd": 2, "action": "episode_end", "episode_id": 1,
+            "next_episode_id": None, "repeat_id": 0})
+        self.assertEqual(model.table_sizes()["prefill_entries"], 1)
+        self.assertEqual(model.table_sizes()["decode_entries"], 1)
+        self.assertEqual(runtime.v02_recorder.events[-1]["restored"], [])
 
 
 if __name__ == "__main__":

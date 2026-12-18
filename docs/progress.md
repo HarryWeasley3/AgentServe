@@ -1,5 +1,55 @@
 # AgentServe 进度
 
+## 2026-12-18 · P3.1 连续服务在线成本学习与调度收益
+
+本轮实现并运行 `p3-3060-20261218T123134Z-formal`：A/B/C/D × 4 个独立服务
+Repeat × 30 Episode，共 480 Episode；16/16 `done`，无 validation error/警告，
+清理释放 16/16。A 每 Episode 把 Prefill/Decode 恢复到 post-warmup 基线，B 只保留
+Prefill，C 保留两者，D 为无成本模型的固定 Round Robin（skip_output + budget 512）。
+结果、Pilot、失败记录和指标定义见
+[P3.1 连续服务在线成本学习](experiments/p3-1-continuous-learning.md)，机器摘要与
+11 张 SVG 曲线见 [P3.1 Analysis](experiments/p3-1-analysis/analysis.md)。
+
+关键结论：
+
+- 没有观察到跨 Episode 历史保留带来稳定 SLO 收益；也不能给出 P2 Slack 失败中
+  “在线经验不足”的因果占比。A 不做跨 Episode 历史保留，target max 在
+  initial/learning/late 为 50.05/49.38/52.78 ms、请求级 SLO 通过率均值 0.500；
+  B 保留 Prefill 为 50.98/54.27/55.70 ms、0.358；C 保留两者为
+  55.05/57.17/55.20 ms、0.333；固定 D 为 50.39/49.59/48.81 ms、0.517。B/C 的
+  Prefill MAE 和 exact match 更好，但 target max、长请求 TTFT（B 约 372 ms 对
+  A 约 326 ms）和请求级 goodput 更差；C late exact 99.96% 仍未转化为 SLO。
+  这些是描述性结果，late 触发延迟漂移和持续服务混杂使因果结论必须收窄。
+- 固定 D 在本次运行综合表现最好；P3 D 通过率 0.517 与 P2 D 3/3 只能作为跨实验
+  差异，现有数据不能单独证明持续服务/缓存/热状态导致退化。P3 的 8 个长请求
+  1 Token 输出存在 client text 差异（可能与 BF16 数值路径有关，未独立确认）；
+  target 客户端文本、target scheduler token 序列和 target shortfall 最终全部一致，
+  `target_correctness_pass=true`。
+- 首轮 Codex 审核（request `48829c16-d16c-472a-a0e0-8b272e6eb44f`）判定
+  “需要修改”，要求保留 480 Episode、不重跑 GPU，并修复：
+  ① P1 触发 helper 每 Episode 从 0 重扫造成 late 触发延迟漂移（A/B/C 约
+  123.8 ms、D 约 37.4 ms，长请求到达时目标约 10/5 个 scheduler token）；
+  ② scheduler token shortfall 不得仅凭客户端文本相同放行（第一次 Pilot B 实际
+  缺少第二个 token `2326`）；③ `--keep-going` 不得绕过未确认的 GPU/进程释放
+  与启动前 GPU 占用/采样门禁；④ 收窄“在线经验不足”和 P3-vs-P2 的因果表述。
+  已移除目标 shortfall 过滤、改为每任何 shortfall 失败；driver 改为
+  `SchedulerTail` 持久偏移增量触发；恢复启动前 GPU compute-apps/telemetry 门禁
+  并使用 `p1.should_continue_after_failure`；结论已按审核意见收敛。
+- 触发漂移、目标 shortfall、控制器锁停顿和第一次正式尝试全部保留在报告/原始
+  结果。driver 的触发修复在后续运行生效；现有正式数据只补充触发偏差，不重跑。
+- 第一次正式尝试 `p3-3060-20261218T121219Z-formal` 暴露控制面 `RLock` 造成的
+  70–295 ms target 停顿，随后移除热路径控制锁、控制线程只在无活动 batch/
+  in-flight/pending timing 时应用，A 15 Episode 验证 target max 48.3 ms；最终
+  正式运行使用移除控制锁的代码（Recorder 仍有写入锁）。
+- 代码：`scripts/p2_scheduler.py`（预测来源/可用历史/快照恢复/控制面）、
+  `scripts/v02_probe.py`（Recorder 并发写）、`scripts/p3_3060.py`（连续服务和
+  控制协议）、`scripts/p3_analyze.py`（Episode 级分析、正确性、SVG 曲线）。
+  本地相关测试 61 项通过（2 项 runtime 跳过）；3060 runtime 最终代码测试与
+  审核后续记录见测试报告。
+- D_off 可选补充未运行；没有新增调度策略、预测模型、TCP 式动态 margin、EWMA
+  参数搜索或多 SLO。论文 SLOWeave/DLFP/VelServe/Reservoir/RFC6298 已核对并在
+  P3.1 文档中标注为背景，均未在本轮实现为新控制器。
+
 ## 2026-12-15 至 2026-12-17 · V0.4 宿主侧验收、首次正式运行与根因定位
 
 本轮提交前的主工程基线为 `5c28052dc925cb69ac3b8fb7506abc84612162d4`。8 个 Orca 工作树起点相同，已按文件整合实验代码和数据。用户于 2026-12-15 更新长期授权（见 [AGENTS.md](../AGENTS.md) 第 14 节）：AgentServe 可在当前研究方向和预算内自主决定是否、何时以及做什么单卡实验，单卡可使用任何当前空闲且符合实验室规则的 GPU，并可自动提交、推送、部署审核通过的代码；多卡、改变研究大方向、修改服务器环境和超出预算仍需用户人工审核。
