@@ -1,5 +1,30 @@
 # AgentServe 进度
 
+## 2026-12-20 · P3.3 CPU Forward 开销来源与 CPU-GPU 异步执行机制
+
+本轮只做探索性 profiling，不修改调度、Overlap、Slack 或性能基线。使用固定
+Mini-SGLang `9a91cfa` 和 RTX 3060（UUID `GPU-04706616-3035-ff39-f6af-bb619e2a078e`）
+完成只读 P3.2 离线复核、opt-in wall/thread 分段、真实 P1Engine 受控微基准、
+PyTorch Kernel Trace 和 Nsight API/GPU 时间线尝试。报告与失败/边界见
+[P3.3 CPU Forward 开销来源](experiments/p3-3-cpu-forward-profiling.md)。
+
+主要结果：P3.2 的 B 组 64/128/256/512 Token 中间 Prefill 样本量
+59/64/180/46、Forward p50 11.46/11.75/11.75/11.45 ms 及 Host-Event 差
+约 0.041 ms 可独立复现；200 个 >50 ms 目标间隔中，实时已观察到 Event 完成且
+下一次调度/结果处理在其后的子集为 91，事后 GPU 上界口径为 128，两者不混用。
+正常 Forward 的线程 CPU≈wall，主体位于 28 层 eager trunk；64/512 Token 的
+PyTorch Trace 分别见 366/338 个 Kernel（FlashInfer merge-states 是否出现和
+GEMM tile 随形状改变），Kernel 总时长在 profiler 下分别约 7.4/41–42 ms。
+基线不是纯 GPU 等待，也没有发现持续的 driver 队列积压。新发现真实服务中
+2 个最终 Prefill 的 FlashInfer 首次初始化段（含同步与 plan）为约 11–12 ms，
+另有 34 个 Decode（inflight=0、FI<0.7 ms）与 1 个中间 Prefill 呈“trunk
+整体变慢”。第二次同配置复采整轮变慢（Decode p50 11.67→15.99 ms，>20 ms
+样本 37/531→196/538，FI 均 ≤1.11 ms），支持整轮时间性状态漂移，不能把两类
+长尾合并或用单一原因解释。详细数据、测试、失败与审核后的修正记录均在报告中。
+Codex 两轮审核首轮指出离线 Event 下界、NVTX 分支和微基准重复包装问题；
+修复、重算并在 3060 干净重采后复审通过，无需追加 GPU 实验；未进入性能优化，
+未自动提交/推送。
+
 ## 2026-12-18 · P3.1 连续服务在线成本学习与调度收益
 
 本轮实现并运行 `p3-3060-20261218T123134Z-formal`：A/B/C/D × 4 个独立服务

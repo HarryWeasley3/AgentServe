@@ -61,6 +61,10 @@ def run_probed_scheduler(args, ack_queue):
                 raise RuntimeError("AGENTSERVE_V02_PROBE 未设置")
             self.v02_recorder = Recorder(probe_path)
             install(self, self.v02_recorder.emit)
+            # P3.3 diagnostics are optional. They wrap the existing forward
+            # path without changing scheduler selection or stream order.
+            import p3_3_profile
+            self.p33_recorder = p3_3_profile.install_from_env(self)
             self.v02_recorder.emit("boot", **boot_facts(config, self.engine, torch))
 
     with torch.inference_mode():
@@ -70,7 +74,11 @@ def run_probed_scheduler(args, ack_queue):
             ack_queue.put("Scheduler is ready")
             ready_path = os.environ.get("AGENTSERVE_V02_READY")
             if ready_path:
-                write_ready(ready_path, role="scheduler", pid=os.getpid())
+                write_ready(
+                    ready_path, role="scheduler", pid=os.getpid(),
+                    p33_level=os.environ.get("AGENTSERVE_P33_PROFILE", "<unset>"),
+                    p33_output=os.environ.get("AGENTSERVE_P33_OUTPUT", "<unset>"),
+                    p33_control=os.environ.get("AGENTSERVE_P33_CONTROL", "<unset>"))
         if args.silent_output:
             logging.disable(logging.INFO)
         try:
@@ -81,4 +89,6 @@ def run_probed_scheduler(args, ack_queue):
                 logger.info("Scheduler exiting gracefully...")
             scheduler.shutdown()
         finally:
+            if getattr(scheduler, "p33_recorder", None) is not None:
+                scheduler.p33_recorder.close()
             scheduler.v02_recorder.close()

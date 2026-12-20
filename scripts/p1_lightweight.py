@@ -162,7 +162,12 @@ def install() -> Any:
 
         def _forward(self, forward_input: Any) -> Any:
             batch, sample_args, input_mapping, output_mapping = forward_input
-            batch.input_ids = self.token_pool[input_mapping]
+            p33 = getattr(self, "_p33_recorder", None)
+            if p33 is None:
+                batch.input_ids = self.token_pool[input_mapping]
+            else:
+                with p33.span("p1.token_pool_input_index"):
+                    batch.input_ids = self.token_pool[input_mapping]
             forward_output = self.engine.forward_batch(batch, sample_args)
             if not getattr(batch, "p1_skip_output", False):
                 self.token_pool[output_mapping] = forward_output.next_tokens_gpu
