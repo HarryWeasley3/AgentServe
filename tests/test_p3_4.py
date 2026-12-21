@@ -608,7 +608,8 @@ class TestAdaptiveRuntime(unittest.TestCase):
 class TestProfileWiring(unittest.TestCase):
     def test_driver_profile_groups_and_env(self):
         config = p3_3060.profile_group_config("p3.4")
-        self.assertEqual(set(config), {"A", "B", "C", "D"})
+        self.assertEqual(
+            set(config), {"A", "B", "C", "D", "E", "F", "G", "H"})
         self.assertEqual(config["A"]["policy"], "round_robin")
         self.assertFalse(config["A"]["decode_priority"])
         self.assertTrue(config["B"]["decode_priority"])
@@ -616,6 +617,15 @@ class TestProfileWiring(unittest.TestCase):
         self.assertTrue(config["C"]["decode_priority"])
         self.assertFalse(config["D"]["decode_priority"])
         self.assertEqual(config["C"]["budget"], 2048)
+        self.assertEqual(config["E"]["policy"], "round_robin")
+        self.assertEqual(config["E"]["budget"], 64)
+        self.assertFalse(config["E"]["decode_priority"])
+        self.assertEqual(config["F"]["policy"], "round_robin")
+        self.assertEqual(config["F"]["budget"], 64)
+        self.assertTrue(config["F"]["decode_priority"])
+        self.assertEqual(config["G"]["budget"], 2048)
+        self.assertFalse(config["G"]["decode_priority"])
+        self.assertTrue(config["H"]["decode_priority"])
         item = {"policy": "adaptive_round_robin", "decode_priority": True,
                 "slo_ms": 50.0}
         env = p3_3060.apply_profile_env(

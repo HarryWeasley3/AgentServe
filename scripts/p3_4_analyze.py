@@ -65,6 +65,14 @@ PAIRS = (
     ("C", "D", "decode_priority_at_arr"),
     ("D", "A", "arr_without_decode_priority"),
     ("C", "B", "arr_with_decode_priority"),
+    ("F", "E", "decode_priority_at_fixed_64"),
+    ("H", "G", "decode_priority_at_fixed_2048"),
+    ("E", "A", "fixed_64_vs_512"),
+    ("A", "G", "fixed_512_vs_2048"),
+    ("D", "E", "arr_vs_fixed_64_without_decode_priority"),
+    ("G", "D", "fixed_2048_vs_arr_without_decode_priority"),
+    ("C", "F", "arr_vs_fixed_64_with_decode_priority"),
+    ("H", "C", "fixed_2048_vs_arr_with_decode_priority"),
 )
 
 CHART_METRICS = {

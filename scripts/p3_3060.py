@@ -113,6 +113,39 @@ P3_4_GROUP_CONFIG: dict[str, dict[str, Any]] = {
         "budget": 2048,
         "decode_priority": False,
     },
+    # Supplementary fixed-chunk references.  They are not part of the primary
+    # 2x2 table.  Formal C/D chose many small chunks, so E/F hold the
+    # smallest 64-token candidate and G/H hold the 2048 server cap, each in
+    # both decode-priority states so the adaptive choice can be separated
+    # from the fixed-chunk extreme that it tends to select.
+    "E": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 64,
+        "decode_priority": False,
+    },
+    "F": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 64,
+        "decode_priority": True,
+    },
+    "G": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 2048,
+        "decode_priority": False,
+    },
+    "H": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 2048,
+        "decode_priority": True,
+    },
 }
 
 ARR_CANDIDATES = "64,128,256,512,1024,2048"
