@@ -1,5 +1,48 @@
 # AgentServe 进度
 
+## 2026-12-21 · P3.4 Adaptive Round Robin 与 Decode 优先交付
+
+本轮检验两个独立机制：在线预测轮转墙钟的 Adaptive Round Robin（ARR）分片，以及
+Decode → Prefill 转换前提前交付上一批 Decode Token。设计见
+[P3.4 设计](design/p3-4-adaptive-round-robin.md)，完整实验报告、失败与边界见
+[P3.4 Adaptive Round Robin](experiments/p3-4-adaptive-round-robin.md)，分析与曲线
+快照见 [P3.4 主 2×2 分析](experiments/p3-4-analysis/formal/analysis.md) 和
+[P3.4 补充固定分片](experiments/p3-4-analysis/supplement/analysis.md)。
+
+主实验 `p3_4-3060-20261221T030412Z-formal`（commit `c27a536`，A/B/C/D × 3 Repeat
+× 10 Episode，120 Episode）与补充实验 `p3_4-3060-20261221T034426Z-supplement`
+（commit `e0cd8af`，E/F 固定 64、G/H 固定 2048，各含 Decode 优先开关，120 Episode）
+均 12/12 `done`、0 error/warning、清理释放 12/12，target 正确性通过。主实验
+A 固定 RR 512 综合最好（gap 49.74 ms、通过率 0.500、长 TTFT 272.1 ms、aggregate
+54.46 TPS）；B（RR + Decode 优先）相对 A 的配对中位差异为 gap +10.38 ms、
+通过率 −0.50、长 TTFT +27.05 ms；D（ARR 无优先）相对 A 为 gap +9.02 ms、
+通过率 −0.30、长 TTFT +188.55 ms；C（ARR + 优先）相对 B 为 gap +2.01 ms、
+通过率 +0.20、长 TTFT +115.68 ms。ARR 频繁选择 64/128/256 Token 小分片，D
+某 Episode 出现 27 段 Prefill，触发设计第 6 节的补充固定分片对照；补充组同样
+没有胜出：固定 64 的长 TTFT 约 1.5–1.6 s，固定 2048 的 target gap 约 114–123 ms，
+Decode 优先在两个固定分片上均未改善目标流。两个机制在本次设置下均为负收益。
+
+正确性边界必须保留：主实验 Episode 1 长请求 1 Token 文本有 2 个 Run 为 `' Let'`
+（哈希 `0f8c681764675a86`），其余 10 个 Run 为 `' The'`（`2c16f3cac1d4fb2e`），
+与 P3.1 已披露的同类差异先例一致，原因未独立确认；target 客户端文本、target
+scheduler token 序列、shortfall、prefix 命中与 validation 全部通过。以 P3.2 固定
+RR 分析结果为 strict baseline 时，主实验有 4 个 mismatch（均在 Episode 1，涉及
+2 个 Run 的长请求调度 token 哈希与客户端文本哈希），分析器判 `pass=false`。该
+失败未被隐藏或放宽，原分析结果保存在 `.local/p3_4-3060-20261221T030412Z-formal-
+baseline-check/`；不能把 target 正确性通过扩大为与 P3.2 输出完全一致。
+
+代码：`scripts/p3_4_scheduler.py`（ARR、Decode 优先、观测 mixin）、
+`scripts/p3_4_analyze.py`（分析、基线对照、事件覆盖检查、SVG/CSV）、
+`scripts/p3_3060.py`（p3.4 分组与 E/F/G/H 补充组）、`scripts/p1_3060.py`（动态
+分片校验）、`scripts/v02_worker.py`/`v02_probe.py`（安装与 boot facts）、
+`tests/test_p3_4.py`。本地测试 `tests.test_p3_4` 35 项通过，相关回归 80 项通过；
+完整套件既有失败未变。首轮 Codex 审核指出基线对照并集误报/漏检与观测覆盖缺失，
+修复（35 项测试）后复审通过；补充固定分片组审核也通过，非阻断建议的跨实验配对
+与边界披露已纳入报告。设计/实现与补充组审核原文在
+`.local/codex-review/p3_4-3060-20261221/conversation.md` 与
+`.local/codex-review/p3_4-3060-20261221-supplement/`；最终报告的审核记录在
+`.local/codex-review/p3_4-3060-20261221-final/`。
+
 ## 2026-12-20 · P3.3 CPU Forward 开销来源与 CPU-GPU 异步执行机制
 
 本轮只做探索性 profiling，不修改调度、Overlap、Slack 或性能基线。使用固定

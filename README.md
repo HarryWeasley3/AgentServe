@@ -10,6 +10,8 @@ AgentServe 研究多轮 Agent 服务中的 KV Cache 管理和 CPU 请求调度�
 
 **V0.4 已验证宿主侧分词阻塞，端到端效果待验证。** [历史 TTFT 复算](docs/experiments/v04-ttft.md)无法把两端时间差单独归给 tokenizer。[真实 worker 对照](docs/experiments/v04-tokenizer-real.md)改用固定的 token 到达计划，长输入下三个配置的首内容时延在交错复测中均有 10/10 对 shared 高于 split。无长输入时方向不稳定。测试未运行模型和 HTTP 服务，尚无 V0.4 GPU 结果。GPU 端到端准备稿已完成 11 条运行前阻断修复与上卡前安全整改（单卡可见性、异常退出清理、释放失败停止后续实验、跨拓扑目标输出等价），4096 配置已获批准；脚本与实验记录见[GPU 对照说明](docs/experiments/v04-gpu-e2e.md)。当前任务见[进度](docs/progress.md)。
 
+**P3.4 Adaptive Round Robin 与 Decode 优先交付：两个机制均未观察到收益。** 在 RTX 3060 Laptop 6GB（Qwen3-0.6B BF16、并发 2、50 ms SLO）上完成主 2×2（A/B/C/D × 3 Repeat × 10 Episode，120 Episode）和因 C/D 分片退化触发的补充固定分片对照（E/F 固定 64、G/H 固定 2048，各含 Decode 优先开关，120 Episode）。两次共 24/24 Run `done`、清理释放 24/24，target 正确性通过；固定 RR 512（A）综合最好（gap 49.74 ms、请求通过率 0.500、长请求 TTFT 272.1 ms），B 相对 A 的配对中位差异为 gap +10.38 ms、通过率 −0.50、长 TTFT +27.05 ms；ARR 组 gap 与长 TTFT 也变差，固定 64 的长 TTFT 约 1.5–1.6 s、固定 2048 的 gap 约 114–123 ms。主实验 Episode 1 长请求 1 Token 文本有 2 个 Run 与其余不同（原因未独立确认，单独披露）；以 P3.2 固定 RR 为 strict baseline 时主实验有 4 个长请求哈希 mismatch 并判失败，未被隐藏或放宽。报告、失败与边界见 [P3.4 Adaptive Round Robin](docs/experiments/p3-4-adaptive-round-robin.md)，分析与曲线快照见 [P3.4 分析](docs/experiments/p3-4-analysis/formal/analysis.md)。
+
 ## 工作方式
 
 Windows 主工程负责开发和分析。提交通过 [GitHub](https://github.com/HarryWeasley3/AgentServe) 发布。Ubuntu 个人目录只执行已发布代码，结果单独用 SCP 回传。不要用共享网盘或双向目录复制覆盖 Git 工作区。

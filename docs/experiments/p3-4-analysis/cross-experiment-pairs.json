@@ -1,0 +1,357 @@
+{
+  "description": "Descriptive cross-experiment pairings between the main 2x2 (A-D) and supplementary fixed-chunk run (E-H). Computed from the two p34_analysis.json files, pairing equal repeat ids. Different commits and run times; not a causal estimate.",
+  "pairs": {
+    "E-A": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": 3.86566749992312,
+          "min": -5.938644500133705,
+          "max": 19.08989650002013
+        },
+        "request_pass_rate": {
+          "median": -0.29999999999999993,
+          "min": -0.4,
+          "max": 0.3
+        },
+        "request_level_slo_goodput_tps": {
+          "median": -19.97672280644193,
+          "min": -22.568977973797757,
+          "max": 14.880243039531672
+        },
+        "long_client_ttft_ms": {
+          "median": 1235.8483245000684,
+          "min": 1216.7891494999594,
+          "max": 1547.7162480000857
+        },
+        "aggregate_output_tps": {
+          "median": -6.622432436676824,
+          "min": -9.628195847113183,
+          "max": -1.812988684117684
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": -436.17021276595744,
+          "min": -436.17021276595744,
+          "max": -436.17021276595744
+        },
+        "long_prefill_chunk_count": {
+          "median": 41.0,
+          "min": 41.0,
+          "max": 41.0
+        }
+      }
+    },
+    "A-G": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": -64.80411399994068,
+          "min": -69.07410949992254,
+          "max": -60.8447019999403
+        },
+        "request_pass_rate": {
+          "median": 0.5,
+          "min": 0.3,
+          "max": 0.7
+        },
+        "request_level_slo_goodput_tps": {
+          "median": 27.01706393562567,
+          "min": 15.959570933189278,
+          "max": 40.47951695071567
+        },
+        "long_client_ttft_ms": {
+          "median": 54.36332999983051,
+          "min": 44.1369949999455,
+          "max": 60.283168000069054
+        },
+        "aggregate_output_tps": {
+          "median": 3.510160019074796,
+          "min": -2.3432826675662994,
+          "max": 6.579021022457361
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": -1000.0,
+          "min": -1000.0,
+          "max": -1000.0
+        },
+        "long_prefill_chunk_count": {
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        }
+      }
+    },
+    "D-E": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": 12.170438000225658,
+          "min": -10.069681000061337,
+          "max": 14.511070499935386
+        },
+        "request_pass_rate": {
+          "median": -0.3,
+          "min": -0.30000000000000004,
+          "max": 0.1
+        },
+        "request_level_slo_goodput_tps": {
+          "median": -14.771807188319343,
+          "min": -15.730788653453779,
+          "max": 6.2269582587301695
+        },
+        "long_client_ttft_ms": {
+          "median": -1087.5778199999786,
+          "min": -1359.1678720000004,
+          "max": -576.9534004999741
+        },
+        "aggregate_output_tps": {
+          "median": 2.1772764457068163,
+          "min": -3.564671083484619,
+          "max": 8.964121182429025
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": 252.83687943262407,
+          "min": 53.86252045826514,
+          "max": 317.1225937183384
+        },
+        "long_prefill_chunk_count": {
+          "median": -37.5,
+          "min": -39.0,
+          "max": -21.5
+        }
+      }
+    },
+    "G-D": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": 54.612908499848345,
+          "min": 46.42737600008218,
+          "max": 60.05389399996375
+        },
+        "request_pass_rate": {
+          "median": -0.2,
+          "min": -0.3,
+          "max": -0.1
+        },
+        "request_level_slo_goodput_tps": {
+          "median": -10.675044220558082,
+          "min": -16.068006784401607,
+          "max": -4.77200549081996
+        },
+        "long_client_ttft_ms": {
+          "median": -242.91170599991574,
+          "min": -703.0319190000398,
+          "max": -189.49449750004987
+        },
+        "aggregate_output_tps": {
+          "median": 3.007357332250457,
+          "min": -3.874447780663928,
+          "max": 3.608082497704082
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": 1183.3333333333335,
+          "min": 1119.047619047619,
+          "max": 1382.3076923076924
+        },
+        "long_prefill_chunk_count": {
+          "median": -7.5,
+          "min": -23.5,
+          "max": -6.0
+        }
+      }
+    },
+    "C-F": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": 3.9519434999704117,
+          "min": 3.7269489999971483,
+          "max": 6.490430999974706
+        },
+        "request_pass_rate": {
+          "median": 0.1,
+          "min": -0.19999999999999998,
+          "max": 0.2
+        },
+        "request_level_slo_goodput_tps": {
+          "median": 5.852578955683305,
+          "min": -9.879713933981188,
+          "max": 12.238738750313452
+        },
+        "long_client_ttft_ms": {
+          "median": -1178.6435494999523,
+          "min": -1242.0924444999741,
+          "max": -734.353133500008
+        },
+        "aggregate_output_tps": {
+          "median": 5.234253907226822,
+          "min": -1.3986485163035596,
+          "max": 6.553612364636088
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": 273.67021276595744,
+          "min": 118.31306990881458,
+          "max": 273.67021276595744
+        },
+        "long_prefill_chunk_count": {
+          "median": -38.0,
+          "min": -38.0,
+          "max": -30.0
+        }
+      }
+    },
+    "H-C": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": 62.9123644999936,
+          "min": 59.588765000000876,
+          "max": 67.5163700000212
+        },
+        "request_pass_rate": {
+          "median": -0.2,
+          "min": -0.4,
+          "max": -0.1
+        },
+        "request_level_slo_goodput_tps": {
+          "median": -10.666453828609535,
+          "min": -21.876432904545656,
+          "max": -4.731692353182769
+        },
+        "long_client_ttft_ms": {
+          "median": -204.64325100005,
+          "min": -626.2522970000646,
+          "max": -154.4076365000251
+        },
+        "aggregate_output_tps": {
+          "median": 2.4917038034501147,
+          "min": -1.3663729627200354,
+          "max": 5.669764511009852
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": 1162.5,
+          "min": 1162.5,
+          "max": 1317.857142857143
+        },
+        "long_prefill_chunk_count": {
+          "median": -7.0,
+          "min": -15.0,
+          "max": -7.0
+        }
+      }
+    },
+    "F-B": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": -3.2230419998313664,
+          "min": -6.383171500004892,
+          "max": -1.7148865000535807
+        },
+        "request_pass_rate": {
+          "median": 0.2,
+          "min": 0.1,
+          "max": 0.3
+        },
+        "request_level_slo_goodput_tps": {
+          "median": 9.637694154232204,
+          "min": 4.81387487292623,
+          "max": 14.611406287163957
+        },
+        "long_client_ttft_ms": {
+          "median": 1314.1774274999989,
+          "min": 1294.3257790000189,
+          "max": 1329.4093995000935
+        },
+        "aggregate_output_tps": {
+          "median": -7.1452181735416715,
+          "min": -7.594853079596177,
+          "max": -4.524348400926613
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": -436.17021276595744,
+          "min": -436.17021276595744,
+          "max": -436.17021276595744
+        },
+        "long_prefill_chunk_count": {
+          "median": 41.0,
+          "min": 41.0,
+          "max": 41.0
+        }
+      }
+    },
+    "B-H": {
+      "repeats": [
+        0,
+        1,
+        2
+      ],
+      "differences": {
+        "target_max_gap_ms": {
+          "median": -61.600827499944444,
+          "min": -70.78375900016454,
+          "max": -60.48113649995912
+        },
+        "request_pass_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "request_level_slo_goodput_tps": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "long_client_ttft_ms": {
+          "median": 67.09068149990571,
+          "min": 46.42800300007366,
+          "max": 88.96102149998342
+        },
+        "aggregate_output_tps": {
+          "median": 0.6564674564198256,
+          "min": -1.9000979945445309,
+          "max": 3.323737084889885
+        },
+        "long_prefill_chunk_avg_tokens": {
+          "median": -1000.0,
+          "min": -1000.0,
+          "max": -1000.0
+        },
+        "long_prefill_chunk_count": {
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        }
+      }
+    }
+  }
+}
