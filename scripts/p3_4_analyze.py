@@ -331,19 +331,45 @@ def _eager_summary(events: list[dict[str, Any]]) -> dict[str, Any]:
     duplicate_batch_seqs = sorted(
         {seq for seq, count in Counter(batch_seqs).items() if count > 1})
     violations = []
+    scheduled = {decision.get("batch_seq"): event
+                 for event in events if event.get("e") == "schedule"
+                 and (decision := event.get("p2"))}
+    p35 = any(e.get("e") == "boot" and _normalize_bool(e.get("p35"))
+              for e in events)
+    closed = set()
     for record in records:
         if record.get("phase") != "decode":
             violations.append({
                 "batch_seq": record.get("batch_seq"),
                 "reason": "eager_non_decode_phase",
             })
-        if not (record.get("prefill_runnable")
-                and record.get("decode_runnable")):
+        seq = record.get("batch_seq")
+        previous = record.get("closes_prefill_seq")
+        if previous is not None:
+            prefill = scheduled.get(previous, {})
+            decode = scheduled.get(seq, {})
+            if (not p35 or prefill.get("phase") != "prefill"
+                    or not prefill.get("decoding") or seq != previous + 1
+                    or decode.get("phase") != "decode"
+                    or not set(record.get("token_uids", ())).intersection(
+                        r[0] for r in decode.get("reqs", ()))):
+                violations.append({"batch_seq": seq, "reason": "invalid_turn_close"})
+            else:
+                closed.add(previous)
+        elif not (record.get("prefill_runnable")
+                  and record.get("decode_runnable")):
             violations.append({
                 "batch_seq": record.get("batch_seq"),
                 "reason": "eager_without_both_runnable",
             })
+    if p35 and any(e.get("e") == "boot" and _normalize_bool(e.get("decode_priority"))
+                   for e in events):
+        for seq, event in scheduled.items():
+            if (event.get("phase") == "prefill" and event.get("decoding")
+                    and seq not in closed):
+                violations.append({"batch_seq": seq, "reason": "missing_turn_close"})
     return {
+        "closed_turns": len(closed),
         "count": len(records),
         "duration_ms": _value_stats(durations),
         "next_decision_gap_ms": _value_stats(gaps),
@@ -557,6 +583,16 @@ def _boot_checks(
         expected_policy == POLICY_ARR
         or boot.get("p34_profile") is not None
     )
+    if item.get("p35"):
+        checks.append(("p35", _normalize_bool(boot.get("p35")), True))
+        if expected_policy == POLICY_ARR:
+            checks.extend([
+                ("arr_init_cycle_ms", boot.get("arr_init_cycle_ms"),
+                 28.0 if expected_dp else 44.0),
+                ("arr_init_cycle_ms_per_token", boot.get("arr_init_cycle_ms_per_token"), 0.03),
+                ("arr_init_pending_ms", boot.get("arr_init_pending_ms"), 16.0),
+                ("arr_init_pending_ms_per_token", boot.get("arr_init_pending_ms_per_token"), 0.0),
+            ])
     if p34_item:
         checks.append((
             "decode_priority", _normalize_bool(boot.get("decode_priority")),
@@ -644,6 +680,27 @@ def _run_p34(run_dir: Path) -> dict[str, Any]:
     eager = _eager_summary(events)
     gpu = _gpu_summary(events)
     arr = _arr_decision_summary(events)
+    if item.get("p35"):
+        arr["budget_violations"] = []
+        for event in events:
+            decision = event.get("p2") or {}
+            if event.get("e") != "schedule" or not decision.get("evaluated"):
+                continue
+            if decision.get("planned_decision") != "prefill":
+                continue
+            candidates = decision["candidates"]
+            selected = next((r for r in candidates
+                             if r["budget"] == decision.get("chunk_budget")), {})
+            if decision.get("reason") == "starvation_guard":
+                valid = (decision.get("forced") and not decision.get("explore")
+                         and decision["decode_streak"] >= decision["max_decode_streak"]
+                         and not any(r["fits"] for r in candidates)
+                         and selected == candidates[0])
+            else:
+                valid = (not decision.get("forced") and selected.get("fits")
+                         and selected.get("fits_current") and selected.get("fits_next"))
+            if not valid:
+                arr["budget_violations"].append(decision.get("batch_seq"))
     boot_mismatches = _boot_checks(run, boot)
     long_chunks = [
         int(chunk) for episode in episodes
@@ -1041,7 +1098,7 @@ def _global_checks(runs: list[dict[str, Any]]) -> dict[str, Any]:
         for run in runs
         for kind in (
             "must_decode_violations", "must_decode_actual_violations",
-            "must_decode_flag_missing", "consecutive_prefill")
+            "must_decode_flag_missing", "consecutive_prefill", "budget_violations")
         if (run.get("arr") or {}).get(kind)
     ]
     eager_violations = [

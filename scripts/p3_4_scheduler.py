@@ -39,6 +39,7 @@ ARR_INIT_PENDING_ENV = "AGENTSERVE_ARR_INIT_PENDING_MS"
 ARR_INIT_PENDING_RATE_ENV = "AGENTSERVE_ARR_INIT_PENDING_MS_PER_TOKEN"
 ARR_EXPLORE_ENV = "AGENTSERVE_ARR_EXPLORE_AFTER_TURNS"
 ARR_OUTLIER_ENV = "AGENTSERVE_ARR_OUTLIER_FACTOR"
+P35_ENV = "AGENTSERVE_P35"
 P34_PROFILE_ENV = "AGENTSERVE_P34_PROFILE"
 
 
@@ -61,6 +62,7 @@ class ArrConfig:
     init_pending_ms_per_token: float = 0.02
     explore_after_turns: int = 8
     outlier_factor: float = 8.0
+    p35: bool = False
 
 
 def config_from_env(env: dict[str, str] | None = None) -> ArrConfig:
@@ -110,6 +112,7 @@ def config_from_env(env: dict[str, str] | None = None) -> ArrConfig:
             source, ARR_INIT_PENDING_RATE_ENV, 0.02),
         explore_after_turns=explore_after_turns,
         outlier_factor=outlier_factor,
+        p35=p2_scheduler._env_bool(source, P35_ENV, False),
     )
 
 
@@ -137,6 +140,12 @@ class CycleModel:
         self.pending: dict[tuple[bool, int, int], float] = {}
         self.cycle_updates: dict[tuple[bool, int, int], int] = {}
         self.pending_updates: dict[tuple[bool, int, int], int] = {}
+
+        # Age in completed samples, separately for pending/cycle and for
+        # intermediate/final Prefills. A long decode-only stretch is no sample.
+        self._clock: dict[tuple[bool, bool], int] = {}
+        self._speed: dict[tuple[bool, bool], float] = {}
+        self._stamp: dict[tuple[bool, tuple[bool, int, int]], int] = {}
 
     @staticmethod
     def key(tokens: int, p1_skip: bool, context_tokens: int) -> tuple[bool, int, int]:
@@ -173,15 +182,22 @@ class CycleModel:
         updates = self.pending_updates if pending else self.cycle_updates
         value, source, used_ctx = self._lookup(
             table, key[0], key[1], key[2])
-        if value is not None:
-            predicted = value
-        elif pending:
-            predicted = (self.config.init_pending_ms
-                         + self.config.init_pending_ms_per_token * max(0, int(tokens)))
-        else:
-            predicted = (self.config.init_cycle_ms
-                         + self.config.init_cycle_ms_per_token * max(0, int(tokens)))
+        prior = self._initial_value(max(0, int(tokens)), pending=pending)
+        predicted = prior if value is None else value
+        detail = {}
+        if self.config.p35:
+            pool = (pending, key[0])
+            speed = self._speed.get(pool, 1.0)
+            age = None
+            predicted = prior * speed
+            if value is not None:
+                source_key = (key[0], key[1], used_ctx)
+                age = self._clock[pool] - self._stamp[pending, source_key]
+                # After eight other samples the local estimate has half weight.
+                predicted += (value - predicted) * 0.5 ** (age / 8)
+            detail = {"age": age, "cost_ratio": round(speed, 5)}
         return predicted, {
+            **detail,
             "source": source,
             "source_context_bucket": used_ctx,
             "table_entries": len(table),
@@ -200,8 +216,14 @@ class CycleModel:
         if not math.isfinite(ms) or ms < 0:
             return False, False, ms
         old = table.get(key)
-        baseline = old if old is not None else self._initial_value(
-            int(key[1] if tokens is None else tokens), pending=pending)
+        n = int(key[1] if tokens is None else tokens)
+        prior = self._initial_value(n, pending=pending)
+        baseline = old if old is not None else prior
+        if self.config.p35:
+            # Smooth even the first sample. A stale key must not resurrect
+            # its original value when it finally becomes affordable again.
+            baseline, _ = self.predict_detail(n, key[0], key[2], pending=pending)
+            old = baseline
         clipped = False
         if self.config.outlier_factor > 0 and baseline > 0:
             cap = baseline * self.config.outlier_factor
@@ -210,6 +232,15 @@ class CycleModel:
                 clipped = True
         table[key] = ms if old is None else (
             self.config.alpha * ms + (1.0 - self.config.alpha) * old)
+        if self.config.p35:
+            pool = (pending, key[0])
+            self._clock[pool] = self._clock.get(pool, 0) + 1
+            self._stamp[pending, key] = self._clock[pool]
+            if prior > 0:
+                # Bound spillover of a single outlier into other token sizes.
+                ratio = min(2.0, max(0.5, ms / prior))
+                speed = self._speed.get(pool, 1.0)
+                self._speed[pool] = speed + self.config.alpha * (ratio - speed)
         updates[key] = updates.get(key, 0) + 1
         return True, clipped, ms
 
@@ -399,6 +430,11 @@ def plan_adaptive(
             "attempt_bucket": [bool(skip), p2_scheduler.prefill_bucket(int(tokens))],
             "observed": bool(model.token_bucket_observed(tokens, skip)),
         }
+        if config.p35:
+            row.update(cycle_age=cycle_info["age"],
+                       cycle_cost_ratio=cycle_info["cost_ratio"],
+                       pending_age=pending_info["age"],
+                       pending_cost_ratio=pending_info["cost_ratio"])
         fits_single = cycle_ms + config.margin_ms <= slack_ms
         fits_current = True
         fits_next = True
@@ -424,7 +460,7 @@ def plan_adaptive(
         row["fits_current"] = bool(fits_current)
         row["fits_next"] = bool(fits_next)
         rows.append(row)
-        if (not row["observed"]
+        if ((fits or not config.p35) and not row["observed"]
                 and tuple(row["attempt_bucket"]) not in attempted):
             unobserved.append(row)
         if fits:
@@ -441,13 +477,17 @@ def plan_adaptive(
         forced = True
         reason = "starvation_guard"
     if not forced and chosen is not None and explore_due and unobserved:
-        threshold = int(chosen["budget"])
-        larger = [row for row in unobserved
-                  if int(row["budget"]) > threshold]
-        if larger:
-            chosen = larger[0]
-            forced = True
+        if config.p35:
+            # The list contains only candidates satisfying all deadlines.
+            chosen = unobserved[-1]
             explore = True
+        else:
+            larger = [row for row in unobserved
+                      if int(row["budget"]) > int(chosen["budget"])]
+            if larger:
+                chosen = larger[0]
+                forced = explore = True
+        if explore:
             reason = "cold_start_explore"
     if chosen is None:
         no_fit_reason = "no_candidates" if not rows else "no_slack"
@@ -1238,6 +1278,8 @@ class DecodePriorityMixin:
         batch = last_data[0].batch
         if bool(getattr(batch, "is_prefill", False)):
             return False
+        if getattr(batch, "p35_closes_prefill", None) is not None:
+            return True
         if not bool(self.prefill_manager.runnable):
             return False
         if not bool(self.decode_manager.runnable):
@@ -1262,6 +1304,7 @@ class DecodePriorityMixin:
                 "policy": getattr(self, "p3_4_policy", None),
                 "batch_seq": int(getattr(batch, "p34_batch_seq", -1)),
                 "phase": "decode",
+                "closes_prefill_seq": getattr(batch, "p35_closes_prefill", None),
                 "request_uids": meta["request_uids"],
                 "token_uids": meta["token_uids"],
                 "start_perf": started,
@@ -1274,9 +1317,25 @@ class DecodePriorityMixin:
             self._p34_last_eager = info
             _emit(self, "decode_priority_eager", **info)
             last_data = None
+        # Carry protection on the actual batches, never a sticky queue flag.
+        # Cancellation, a failed selection or an unrelated Decode cannot
+        # transfer the previous turn's protection to a later request.
+        competing = ()
+        if (getattr(self, "_p35", False) and self.prefill_manager.runnable
+                and self.decode_manager.runnable):
+            competing = tuple(int(r.uid) for r in self.decode_manager.running_reqs)
         forward_input = self._schedule_next_batch()
         ongoing = None
         if forward_input is not None:
+            batch = forward_input.batch
+            if getattr(self, "_p35", False):
+                if batch.is_prefill and competing:
+                    batch.p35_competing = competing
+                elif not batch.is_prefill and last_data is not None:
+                    previous = last_data[0].batch
+                    waiting = getattr(previous, "p35_competing", ())
+                    if waiting and any(int(r.uid) in waiting for r in batch.reqs):
+                        batch.p35_closes_prefill = previous.p34_batch_seq
             with self.engine_stream_ctx:
                 self.engine.stream.wait_stream(self.stream)
                 ongoing = (forward_input, self._forward(forward_input))
@@ -1351,6 +1410,7 @@ def install(
     installed.p3_4_policy = policy
     installed.p34_profile = profile
     installed._p34_decode_priority = decode_priority
+    installed._p35 = p2_scheduler._env_bool(dict(os.environ), P35_ENV, False)
     if need_arr:
         installed.p2_policy_name = POLICY_ARR
     try:

@@ -300,6 +300,7 @@ def boot_facts(config: Any, engine: Any, torch_module: Any) -> dict[str, Any]:
         "arr_explore_after_turns": os.environ.get(
             "AGENTSERVE_ARR_EXPLORE_AFTER_TURNS"),
         "arr_outlier_factor": os.environ.get("AGENTSERVE_ARR_OUTLIER_FACTOR"),
+        "p35": os.environ.get("AGENTSERVE_P35"),
         "p34_profile": os.environ.get("AGENTSERVE_P34_PROFILE"),
         "cost_retention": os.environ.get(
             "AGENTSERVE_COST_RETENTION", "none"),

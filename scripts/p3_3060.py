@@ -149,7 +149,7 @@ P3_4_GROUP_CONFIG: dict[str, dict[str, Any]] = {
 }
 
 ARR_CANDIDATES = "64,128,256,512,1024,2048"
-P34_PROFILES = ("p3.1", "p3.2", "p3.4")
+P34_PROFILES = ("p3.1", "p3.2", "p3.4", "p3.5")
 P34_ENV_KEYS = (
     p34.DECODE_PRIORITY_ENV, p34.P34_PROFILE_ENV, p34.ARR_SLO_ENV,
     p34.ARR_MARGIN_ENV, p34.ARR_CANDIDATES_ENV,
@@ -166,6 +166,7 @@ def profile_group_config(profile: str) -> dict[str, dict[str, Any]]:
         "p3.1": GROUP_CONFIG,
         "p3.2": P3_2_GROUP_CONFIG,
         "p3.4": P3_4_GROUP_CONFIG,
+        "p3.5": {g: dict(P3_4_GROUP_CONFIG[g], p35=True) for g in "ABCD"},
     }
     if profile not in configs:
         raise ValueError(f"未知 profile：{profile!r}")
@@ -305,7 +306,10 @@ def apply_profile_env(
     """
     for key in P34_ENV_KEYS:
         env.pop(key, None)
-    if profile != "p3.4":
+    env.pop(p34.P35_ENV, None)
+    if profile == "p3.5":
+        env[p34.P35_ENV] = "1"
+    if profile not in ("p3.4", "p3.5"):
         return env
     env[p34.P34_PROFILE_ENV] = "1"
     env[p34.DECODE_PRIORITY_ENV] = (
@@ -321,6 +325,12 @@ def apply_profile_env(
     env[p34.ARR_INIT_CYCLE_RATE_ENV] = "0.04"
     env[p34.ARR_INIT_PENDING_ENV] = "10.0"
     env[p34.ARR_INIT_PENDING_RATE_ENV] = "0.02"
+    if profile == "p3.5":
+        # P3.4 fixed 64/512 reference runs. D includes one pending delivery.
+        env[p34.ARR_INIT_CYCLE_ENV] = "28" if item["decode_priority"] else "44"
+        env[p34.ARR_INIT_CYCLE_RATE_ENV] = "0.03"
+        env[p34.ARR_INIT_PENDING_ENV] = "16"
+        env[p34.ARR_INIT_PENDING_RATE_ENV] = "0"
     env[p34.ARR_EXPLORE_ENV] = "8"
     env[p34.ARR_OUTLIER_ENV] = "8.0"
     return env
@@ -355,6 +365,7 @@ def build_plan(phase: str, groups: list[str], repeats: int, episodes: int,
                 "episodes": int(episodes),
                 "prompt_episodes": int(prompt_episodes),
                 "gpu_correction": bool(cfg.get("gpu_correction", False)),
+                **({"p35": True} if cfg.get("p35") else {}),
                 "decode_priority": bool(cfg.get("decode_priority", False)),
             })
     return items
@@ -1052,7 +1063,7 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--profile", choices=P34_PROFILES,
                         default="p3.1",
                         help="实验分组配置：p3.1 为 A/B/C/D；p3.2 为 "
-                             "A/B/C；p3.4 为 A/B/C/D 2×2")
+                             "A/B/C；p3.4、p3.5 为 A/B/C/D 2×2")
     parser.add_argument("--groups", default="A,B,C,D")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--episodes", type=int, default=30)
@@ -1119,6 +1130,7 @@ def run_experiment(args: argparse.Namespace) -> int:
         plan_payload = {
             "phase": args.phase,
             "design": (
+                "p3.5-repaired-round-robin" if args.profile == "p3.5" else
                 "p3.4-adaptive-round-robin" if args.profile == "p3.4"
                 else "p3-continuous-online-learning"),
             "experiment_profile": args.profile,
@@ -1219,7 +1231,7 @@ def main(argv: list[str] | None = None) -> int:
                         "experiment_profile")
             except Exception:
                 profile = None
-        if profile == "p3.4":
+        if profile in ("p3.4", "p3.5"):
             import p3_4_analyze
             return p3_4_analyze.analyze(root)
         return p3_analyze.analyze(root)
