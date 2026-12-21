@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import p1_3060 as p1
+import p3_4_scheduler as p34
 
 v04 = p1.v04
 
@@ -82,6 +83,60 @@ P3_2_GROUP_CONFIG: dict[str, dict[str, Any]] = {
         "gpu_correction": False,
     },
 }
+
+P3_4_GROUP_CONFIG: dict[str, dict[str, Any]] = {
+    "A": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 512,
+        "decode_priority": False,
+    },
+    "B": {
+        "policy": "round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 512,
+        "decode_priority": True,
+    },
+    "C": {
+        "policy": "adaptive_round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 2048,
+        "decode_priority": True,
+    },
+    "D": {
+        "policy": "adaptive_round_robin",
+        "retention": "none",
+        "mode": "skip_output",
+        "budget": 2048,
+        "decode_priority": False,
+    },
+}
+
+ARR_CANDIDATES = "64,128,256,512,1024,2048"
+P34_PROFILES = ("p3.1", "p3.2", "p3.4")
+P34_ENV_KEYS = (
+    p34.DECODE_PRIORITY_ENV, p34.P34_PROFILE_ENV, p34.ARR_SLO_ENV,
+    p34.ARR_MARGIN_ENV, p34.ARR_CANDIDATES_ENV,
+    p34.ARR_MAX_DECODE_STREAK_ENV, p34.ARR_ALPHA_ENV,
+    p34.ARR_INIT_CYCLE_ENV, p34.ARR_INIT_CYCLE_RATE_ENV,
+    p34.ARR_INIT_PENDING_ENV, p34.ARR_INIT_PENDING_RATE_ENV,
+    p34.ARR_EXPLORE_ENV, p34.ARR_OUTLIER_ENV,
+)
+ARR_ENV_KEYS = P34_ENV_KEYS[2:]
+
+
+def profile_group_config(profile: str) -> dict[str, dict[str, Any]]:
+    configs = {
+        "p3.1": GROUP_CONFIG,
+        "p3.2": P3_2_GROUP_CONFIG,
+        "p3.4": P3_4_GROUP_CONFIG,
+    }
+    if profile not in configs:
+        raise ValueError(f"未知 profile：{profile!r}")
+    return configs[profile]
 
 WARMUP_ORDER = ("warmup_short", "warmup_long")
 EPISODE_LONG_SUFFIX = " Answer with one word."
@@ -205,6 +260,39 @@ def _parse_groups(
     return groups
 
 
+def apply_profile_env(
+    env: dict[str, str], item: dict[str, Any], profile: str,
+) -> dict[str, str]:
+    """Add or clear the P3.4 scheduler environment for one run.
+
+    Profile ``p3.4`` enables the observation layer for every group so A/B
+    fixed-RR runs have the same event schema as C/D adaptive runs.  Decode
+    priority is the independent switch; ARR tuning variables are only set
+    when the policy is adaptive, and are removed from old shells otherwise.
+    """
+    for key in P34_ENV_KEYS:
+        env.pop(key, None)
+    if profile != "p3.4":
+        return env
+    env[p34.P34_PROFILE_ENV] = "1"
+    env[p34.DECODE_PRIORITY_ENV] = (
+        "true" if bool(item.get("decode_priority")) else "false")
+    if str(item.get("policy")) != p34.POLICY_ARR:
+        return env
+    env[p34.ARR_SLO_ENV] = str(item["slo_ms"])
+    env[p34.ARR_MARGIN_ENV] = "5.0"
+    env[p34.ARR_CANDIDATES_ENV] = ARR_CANDIDATES
+    env[p34.ARR_MAX_DECODE_STREAK_ENV] = "8"
+    env[p34.ARR_ALPHA_ENV] = "0.2"
+    env[p34.ARR_INIT_CYCLE_ENV] = "20.0"
+    env[p34.ARR_INIT_CYCLE_RATE_ENV] = "0.04"
+    env[p34.ARR_INIT_PENDING_ENV] = "10.0"
+    env[p34.ARR_INIT_PENDING_RATE_ENV] = "0.02"
+    env[p34.ARR_EXPLORE_ENV] = "8"
+    env[p34.ARR_OUTLIER_ENV] = "8.0"
+    return env
+
+
 def build_plan(phase: str, groups: list[str], repeats: int, episodes: int,
                prompt_episodes: int, slo_ms: float,
                group_config: dict[str, dict[str, Any]] | None = None,
@@ -234,6 +322,7 @@ def build_plan(phase: str, groups: list[str], repeats: int, episodes: int,
                 "episodes": int(episodes),
                 "prompt_episodes": int(prompt_episodes),
                 "gpu_correction": bool(cfg.get("gpu_correction", False)),
+                "decode_priority": bool(cfg.get("decode_priority", False)),
             })
     return items
 
@@ -417,7 +506,11 @@ def _episode_stats(events: list[dict[str, Any]], row: dict[str, Any],
     metrics = p1._request_summary(row, stats, int(budget))
     errors = p1._validate_measurement_evidence(
         row, stats, mode, int(budget), role,
-        fixed_chunks=(policy != "slack_stealing"))
+        fixed_chunks=(policy != "slack_stealing"
+                      and policy != "adaptive_round_robin"))
+    if policy == "adaptive_round_robin":
+        errors.extend(p1._validate_arr_dynamic_chunks(
+            row, stats, int(budget), role))
     return stats, metrics, errors
 
 
@@ -463,6 +556,8 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
     env = dict(ctx.env)
     env["AGENTSERVE_SCHEDULER_POLICY"] = policy
     env["AGENTSERVE_P1_MODE"] = mode
+    env["AGENTSERVE_P3_REPEAT_ID"] = str(repeat_id)
+    apply_profile_env(env, item, getattr(args, "profile", ""))
     env["AGENTSERVE_SLACK_SLO_MS"] = str(slo_ms)
     env["AGENTSERVE_SLACK_MARGIN_MS"] = "5.0"
     env["AGENTSERVE_SLACK_CANDIDATES"] = "64,128,256,512,1024,2048"
@@ -471,7 +566,6 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
     env["AGENTSERVE_SLACK_INIT_PREFILL_MS_PER_TOKEN"] = "0.05"
     env["AGENTSERVE_SLACK_INIT_DECODE_MS"] = "15.0"
     env["AGENTSERVE_SLACK_EWMA_ALPHA"] = "0.2"
-    env["AGENTSERVE_P3_REPEAT_ID"] = str(repeat_id)
     env["AGENTSERVE_SLACK_GPU_CORRECTION"] = (
         "1" if bool(item.get("gpu_correction")) else "0")
     if policy == "slack_stealing":
@@ -497,6 +591,7 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
         "retention": retention,
         "mode": mode,
         "budget": budget,
+        "decode_priority": bool(item.get("decode_priority", False)),
         "slo_ms": slo_ms,
         "episodes_requested": episodes,
         "server_config": config,
@@ -521,6 +616,10 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
         "server_script": str(ctx.server_script),
         "driver_sha256": p1._file_sha(Path(__file__).resolve()),
         "runtime_manifest": p1.runtime_manifest(ctx.server_script),
+        "scheduler_env": {
+            key: value for key, value in sorted(env.items())
+            if key.startswith("AGENTSERVE_")
+        },
         "warmup_order": list(WARMUP_ORDER),
         "warmup_max_tokens": {
             "warmup_short": p1.WARMUP_SHORT_TOKENS,
@@ -917,9 +1016,10 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, help="实验根目录")
     parser.add_argument("--phase", default="pilot",
                         help="phase 目录名，例如 pilot/formal")
-    parser.add_argument("--profile", choices=("p3.1", "p3.2"),
+    parser.add_argument("--profile", choices=P34_PROFILES,
                         default="p3.1",
-                        help="实验分组配置：p3.1 为 A/B/C/D；p3.2 为 A/B/C")
+                        help="实验分组配置：p3.1 为 A/B/C/D；p3.2 为 "
+                             "A/B/C；p3.4 为 A/B/C/D 2×2")
     parser.add_argument("--groups", default="A,B,C,D")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--episodes", type=int, default=30)
@@ -962,8 +1062,7 @@ def run_experiment(args: argparse.Namespace) -> int:
             raise SystemExit(f"phase 目录已存在且非空，拒绝覆盖：{phase_dir}")
     phase_dir.mkdir(parents=True, exist_ok=True)
     p1._check_provenance(args, out)
-    group_config = (
-        P3_2_GROUP_CONFIG if args.profile == "p3.2" else GROUP_CONFIG)
+    group_config = profile_group_config(args.profile)
     groups = _parse_groups(args.groups, group_config)
     if args.repeats <= 0 or args.episodes <= 0:
         raise SystemExit("repeats/episodes 必须为正")
@@ -986,7 +1085,9 @@ def run_experiment(args: argparse.Namespace) -> int:
             plan = plan[:1]
         plan_payload = {
             "phase": args.phase,
-            "design": "p3-continuous-online-learning",
+            "design": (
+                "p3.4-adaptive-round-robin" if args.profile == "p3.4"
+                else "p3-continuous-online-learning"),
             "experiment_profile": args.profile,
             "created_unix": time.time(),
             "profile": p1.PROFILE_NAME,
@@ -1073,8 +1174,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         return run_experiment(args)
     if args.command == "analyze":
+        root = Path(args.input).resolve()
         import p3_analyze
-        return p3_analyze.analyze(Path(args.input).resolve())
+        phase = p3_analyze._resolve_phase(root)
+        profile = None
+        plan_path = phase / "plan.json"
+        if plan_path.exists():
+            try:
+                profile = json.loads(
+                    plan_path.read_text(encoding="utf-8")).get(
+                        "experiment_profile")
+            except Exception:
+                profile = None
+        if profile == "p3.4":
+            import p3_4_analyze
+            return p3_4_analyze.analyze(root)
+        return p3_analyze.analyze(root)
     raise SystemExit(f"未知 command：{args.command}")
 
 

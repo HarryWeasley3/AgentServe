@@ -284,6 +284,23 @@ def boot_facts(config: Any, engine: Any, torch_module: Any) -> dict[str, Any]:
         "slack_init_decode_ms": os.environ.get(
             "AGENTSERVE_SLACK_INIT_DECODE_MS"),
         "slack_ewma_alpha": os.environ.get("AGENTSERVE_SLACK_EWMA_ALPHA"),
+        "decode_priority": os.environ.get("AGENTSERVE_DECODE_PRIORITY"),
+        "arr_slo_ms": os.environ.get("AGENTSERVE_ARR_SLO_MS"),
+        "arr_margin_ms": os.environ.get("AGENTSERVE_ARR_MARGIN_MS"),
+        "arr_candidates": os.environ.get("AGENTSERVE_ARR_CANDIDATES"),
+        "arr_max_decode_streak": os.environ.get(
+            "AGENTSERVE_ARR_MAX_DECODE_STREAK"),
+        "arr_ewma_alpha": os.environ.get("AGENTSERVE_ARR_EWMA_ALPHA"),
+        "arr_init_cycle_ms": os.environ.get("AGENTSERVE_ARR_INIT_CYCLE_MS"),
+        "arr_init_cycle_ms_per_token": os.environ.get(
+            "AGENTSERVE_ARR_INIT_CYCLE_MS_PER_TOKEN"),
+        "arr_init_pending_ms": os.environ.get("AGENTSERVE_ARR_INIT_PENDING_MS"),
+        "arr_init_pending_ms_per_token": os.environ.get(
+            "AGENTSERVE_ARR_INIT_PENDING_MS_PER_TOKEN"),
+        "arr_explore_after_turns": os.environ.get(
+            "AGENTSERVE_ARR_EXPLORE_AFTER_TURNS"),
+        "arr_outlier_factor": os.environ.get("AGENTSERVE_ARR_OUTLIER_FACTOR"),
+        "p34_profile": os.environ.get("AGENTSERVE_P34_PROFILE"),
         "cost_retention": os.environ.get(
             "AGENTSERVE_COST_RETENTION", "none"),
         "cost_control": os.environ.get("AGENTSERVE_COST_CONTROL"),

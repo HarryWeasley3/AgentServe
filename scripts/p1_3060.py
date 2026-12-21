@@ -634,6 +634,8 @@ def parse_scheduler_events(events: list[dict[str, Any]], uid: int) -> dict[str, 
     skipped_tokens = 0
     forward_sum_ms = 0.0
     first_prefill_schedule_t: float | None = None
+    prefill_chunk_sizes: list[int] = []
+    prefill_batch_records: list[dict[str, Any]] = []
     for schedule, forward in paired:
         if schedule.get("phase") != "prefill":
             continue
@@ -642,6 +644,18 @@ def parse_scheduler_events(events: list[dict[str, Any]], uid: int) -> dict[str, 
         if not found:
             continue
         prefill_batches += 1
+        chunk_tokens = sum(int(row[1]) for row in found)
+        prefill_chunk_sizes.append(chunk_tokens)
+        prefill_batch_records.append({
+            "t": schedule.get("t"),
+            "tokens": chunk_tokens,
+            "n": schedule.get("n"),
+            "p1_skip": bool(schedule.get("p1_skip")),
+            "p1_skip_head": bool(schedule.get("p1_skip_head")),
+            "scheduled_budget": (
+                (schedule.get("p2") or {}).get("chunk_budget")
+                if isinstance(schedule.get("p2"), dict) else None),
+        })
         if first_prefill_schedule_t is None:
             first_prefill_schedule_t = float(schedule.get("t", 0.0))
         forward_sum_ms += float(forward.get("dt") or 0.0) * 1000.0
@@ -681,6 +695,8 @@ def parse_scheduler_events(events: list[dict[str, Any]], uid: int) -> dict[str, 
         "skipped_tokens": skipped_tokens,
         "prefill_forward_sum_ms": forward_sum_ms,
         "max_scheduler_token_gap_ms": max(token_gaps_ms) if token_gaps_ms else None,
+        "prefill_chunk_sizes": prefill_chunk_sizes,
+        "prefill_batch_records": prefill_batch_records,
     }
 
 
@@ -885,6 +901,71 @@ def _validate_measurement_evidence(row: dict[str, Any], stats: dict[str, Any],
         errors.append(
             f"{role}: skip_output skipped_head_batches {actual_heads} "
             f"!= skipped_prefill_batches {actual_skips}")
+    return errors
+
+
+def _validate_arr_dynamic_chunks(row: dict[str, Any], stats: dict[str, Any],
+                                 budget: int, role: str) -> list[str]:
+    """Validate the chunk-level invariants of the adaptive policy.
+
+    ARR has no fixed chunk count, so the number of prefill batches cannot be
+    predicted up front.  The batch sizes themselves are still observable:
+    every chunk must be positive, must not exceed the server's Prefill budget
+    or the budget its decision recorded, and the chunks of a cache-cold prompt
+    must sum to the prompt length.  A violation here means the scheduler
+    processed the wrong number of tokens or ignored its own budget, not merely
+    a different chunk split.
+    """
+    errors: list[str] = []
+    input_len = int(stats.get("arrive_input_len") or 0)
+    chunks = [int(item) for item in (stats.get("prefill_chunk_sizes") or ())]
+    records = list(stats.get("prefill_batch_records") or ())
+    if not chunks:
+        errors.append(f"{role}: adaptive policy produced no prefill batch")
+        return errors
+    if any(chunk <= 0 for chunk in chunks):
+        errors.append(
+            f"{role}: adaptive policy produced non-positive chunk {chunks}")
+    if int(budget) > 0 and any(chunk > int(budget) for chunk in chunks):
+        errors.append(
+            f"{role}: chunk {max(chunks)} exceeds server prefill budget {budget}")
+    for record in records:
+        chosen = record.get("scheduled_budget")
+        if chosen is None:
+            errors.append(
+                f"{role}: ARR prefill batch has no scheduled chunk_budget")
+            continue
+        if int(chosen) <= 0 or int(chosen) > int(budget):
+            errors.append(
+                f"{role}: ARR scheduled chunk_budget {chosen} outside (0, {budget}]")
+        if int(record.get("tokens") or 0) > int(chosen):
+            errors.append(
+                f"{role}: ARR chunk {record.get('tokens')} exceeds its "
+                f"scheduled budget {chosen}")
+    if input_len > 0 and sum(chunks) != input_len:
+        errors.append(
+            f"{role}: ARR chunk token sum {sum(chunks)} != input_len {input_len}")
+    # ARR changes only the chunk budget, not the P1 eligibility rules.  A
+    # pure-intermediate batch must still take the P1 path and a final batch
+    # must not.  Restrict the check to single-request Prefill batches so a
+    # mixed batch (not used by this workload) cannot create a false alarm.
+    mode = str(row.get("mode") or "")
+    if mode in ("off", "skip_sampling", "skip_output") and records:
+        for index, record in enumerate(records):
+            if record.get("n") != 1:
+                continue
+            intermediate = index < len(records) - 1
+            expected_skip = (
+                intermediate and mode in ("skip_sampling", "skip_output"))
+            expected_head = intermediate and mode == "skip_output"
+            if bool(record.get("p1_skip")) != expected_skip:
+                errors.append(
+                    f"{role}: ARR prefill batch {index} p1_skip="
+                    f"{record.get('p1_skip')} expected {expected_skip}")
+            if bool(record.get("p1_skip_head")) != expected_head:
+                errors.append(
+                    f"{role}: ARR prefill batch {index} p1_skip_head="
+                    f"{record.get('p1_skip_head')} expected {expected_head}")
     return errors
 
 

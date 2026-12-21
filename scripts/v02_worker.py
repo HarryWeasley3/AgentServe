@@ -36,15 +36,44 @@ def run_probed_scheduler(args, ack_queue):
 
     scheduler_policy = os.environ.get(
         "AGENTSERVE_SCHEDULER_POLICY", "prefill_first").strip().lower()
-    if scheduler_policy != "prefill_first":
-        import p2_scheduler
+    if scheduler_policy == "adaptive_round_robin":
+        import p3_4_scheduler
 
-        scheduler_base = p2_scheduler.install(
+        scheduler_base = p3_4_scheduler.install(
             scheduler_base,
             policy=scheduler_policy,
             p1_enabled=(p1_mode != "off"),
         )
-        logger.info("P2 scheduler policy enabled: %s", scheduler_policy)
+        logger.info("P3.4 scheduler policy enabled: %s", scheduler_policy)
+    else:
+        import p2_scheduler
+
+        if scheduler_policy not in p2_scheduler.POLICIES:
+            raise ValueError(f"未知调度策略：{scheduler_policy!r}")
+        if scheduler_policy != "prefill_first":
+            scheduler_base = p2_scheduler.install(
+                scheduler_base,
+                policy=scheduler_policy,
+                p1_enabled=(p1_mode != "off"),
+            )
+            logger.info(
+                "P2 scheduler policy enabled: %s", scheduler_policy)
+
+        # Decode-priority delivery and the P3.4 observation layer are
+        # independent of the policy registry.  ``install`` validates the
+        # switch/policy pair and returns ``scheduler_base`` unchanged when
+        # neither is requested.
+        import p3_4_scheduler
+
+        scheduler_base = p3_4_scheduler.install(
+            scheduler_base,
+            policy=scheduler_policy,
+            p1_enabled=(p1_mode != "off"),
+        )
+        if scheduler_policy != "prefill_first":
+            logger.info(
+                "P3.4 delivery/observation layer ready: %s",
+                scheduler_policy)
 
     # V0.3：若请求使用候选缓存类型（radix-set / radix-heap），在运行期把候选类
     # 注册进上游的缓存工厂。上游源码保持不动，--cache-type radix 仍是原版实现。
