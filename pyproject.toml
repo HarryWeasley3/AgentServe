@@ -3,7 +3,9 @@ name = "agentserve"
 version = "0.1.0"
 description = "CPU-side workflow for reproducible Mini-SGLang experiments"
 requires-python = ">=3.10,<3.14"
-dependencies = []
+dependencies = [
+    "zstandard==0.23.0",
+]
 
 [tool.uv]
 package = false

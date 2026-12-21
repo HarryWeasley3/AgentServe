@@ -149,7 +149,7 @@ P3_4_GROUP_CONFIG: dict[str, dict[str, Any]] = {
 }
 
 ARR_CANDIDATES = "64,128,256,512,1024,2048"
-P34_PROFILES = ("p3.1", "p3.2", "p3.4", "p3.5")
+P34_PROFILES = ("p3.1", "p3.2", "p3.4", "p3.5", "p3.6")
 P34_ENV_KEYS = (
     p34.DECODE_PRIORITY_ENV, p34.P34_PROFILE_ENV, p34.ARR_SLO_ENV,
     p34.ARR_MARGIN_ENV, p34.ARR_CANDIDATES_ENV,
@@ -162,6 +162,11 @@ ARR_ENV_KEYS = P34_ENV_KEYS[2:]
 
 
 def profile_group_config(profile: str) -> dict[str, dict[str, Any]]:
+    if profile == "p3.6":
+        # Local import keeps the previous episode driver independent of the
+        # continuous-trace module. ARR is deliberately the unchanged P3.5 D.
+        from p3_6_3060 import group_config
+        return group_config()
     configs = {
         "p3.1": GROUP_CONFIG,
         "p3.2": P3_2_GROUP_CONFIG,
@@ -307,9 +312,9 @@ def apply_profile_env(
     for key in P34_ENV_KEYS:
         env.pop(key, None)
     env.pop(p34.P35_ENV, None)
-    if profile == "p3.5":
+    if profile in ("p3.5", "p3.6") and bool(item.get("p35")):
         env[p34.P35_ENV] = "1"
-    if profile not in ("p3.4", "p3.5"):
+    if profile not in ("p3.4", "p3.5", "p3.6"):
         return env
     env[p34.P34_PROFILE_ENV] = "1"
     env[p34.DECODE_PRIORITY_ENV] = (
@@ -325,7 +330,7 @@ def apply_profile_env(
     env[p34.ARR_INIT_CYCLE_RATE_ENV] = "0.04"
     env[p34.ARR_INIT_PENDING_ENV] = "10.0"
     env[p34.ARR_INIT_PENDING_RATE_ENV] = "0.02"
-    if profile == "p3.5":
+    if profile in ("p3.5", "p3.6"):
         # P3.4 fixed 64/512 reference runs. D includes one pending delivery.
         env[p34.ARR_INIT_CYCLE_ENV] = "28" if item["decode_priority"] else "44"
         env[p34.ARR_INIT_CYCLE_RATE_ENV] = "0.03"
@@ -579,7 +584,7 @@ def _control_ack_event(item: dict[str, Any], cmd: int, tail: SchedulerTail,
 
 
 def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
-               baseline_used: int | None) -> dict[str, Any]:
+               baseline_used: int | None, *, trace_runner=None) -> dict[str, Any]:
     args = ctx.args
     budget = int(item["budget"])
     mode = item["mode"]
@@ -683,6 +688,13 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
             },
         },
     }
+    if trace_runner is not None:
+        if episodes != 0 or policy not in ("round_robin", "adaptive_round_robin"):
+            raise ValueError("trace replay requires a dedicated turn-based run")
+        for name in ("target_trigger_tokens", "target_max_tokens", "long_output_tokens"):
+            del spec[name]
+        spec["prompt_spec"] = {"warmups": spec["prompt_spec"]["warmups"]}
+        spec["trace"] = item["trace"]
     _write_json(run_dir / "spec.json", spec)
     try:
         gpu = p1.v04.nvidia_gpu_row(args.gpu)
@@ -839,6 +851,8 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
         else:
             start_control_cmd = None
 
+        if trace_runner is not None:
+            record["trace_window"] = trace_runner(args, run_dir)
         for episode_id in range(1, episodes + 1):
             target_prompt = ctx.p3_targets[episode_id - 1]
             long_prompt = ctx.p3_longs[episode_id - 1]
@@ -1006,8 +1020,12 @@ def run_repeat(item: dict[str, Any], ctx: P3Context, phase_dir: Path,
                     pass
             record["gpu_summary"] = p1._gpu_summary(run_dir)
             record["log_facts"] = p1._server_log_facts(run_dir)
-            scheduler_jsonl = p1._read_jsonl(run_dir / "scheduler.jsonl")
+            # A continuous stream can have millions of events. The replay
+            # analyzer checks them line by line after service cleanup.
+            scheduler_jsonl = (p1._read_jsonl(run_dir / "scheduler.jsonl")
+                               if trace_runner is None else {"deferred": True})
             record["scheduler_jsonl"] = {
+                **({"deferred": True} if trace_runner is not None else {}),
                 "missing": scheduler_jsonl.get("missing"),
                 "bad_lines": scheduler_jsonl.get("bad_lines"),
                 "bad_detail": (scheduler_jsonl.get("bad_detail") or [])[:5],

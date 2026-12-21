@@ -1,5 +1,25 @@
 # AgentServe 进度
 
+## 2026-12-21 · P3.6 真实多轮负载准备与审核暂停
+
+[设计](design/p3-6-agent-trace.md) · [准备与失败记录](experiments/p3-6-agent-trace.md)
+
+已实现 FreeInference 完整会话的 closed-loop 有界回放、Block ID 确定性重建、固定 RR128/256/512/1024 与不变 P3.5 ARR 分组，以及逐 UID 输入/分片/Token/KV/日志完整性分析。输入/输出缩放、完整会话排除和竞争压力变体均有真实 Trace 统计；没有把缩放回放称为生产复现。
+
+本地真实周完整性校验、zstd 截断测试和模拟多轮服务分析完成；70 项相关回归通过。全量 495 项仍有既存 3 失败、1 错误、12 跳过，未修改无关路径。ARR 调度算法未修改。
+
+通过既有私有通道找到原 RTX 3060 Laptop/WSL2 环境，仓库与模型仍在；只读检查未发现计算进程、本项目进程或端口占用。未启动 GPU 服务。
+
+Codex 首轮与复审均判“需要修改”，对应 ARR 状态作用域、Repeat 配对、活动 KV、超时/监控、Pilot/正式门禁问题逐项修复。用户明确授权继续审核后，revision4 request `7a7555fc-8a90-4b8e-833e-cd84fb800a53` 获**通过**，允许限定范围的单策略 GPU Pilot；尚无性能结论。71 项相关回归通过，审核与候选见主工作树 `.local/codex-review/p3_6-3060-20261221-implementation/`，最终工作树补丁为其中 `final-candidate.patch`。
+
+## 2026-12-21 · P3.5 竞争轮转收尾与 ARR 恢复
+
+[设计](design/p3-5-round-robin.md) · [正式对照与失败记录](experiments/p3-5-round-robin.md) · [120 个 Episode](experiments/p3-5-episodes.csv)
+
+实验代码 `be48009` 通过 ORCA 审核后部署，新增独立 p3.5 profile。RTX 3060 Pilot 12 个、正式 120 个 Episode 完成，16 个 Run 全部释放，P3.2 严格输出对照零差异。正式 B/C 共 416 次轮转正确收尾，C/D 共 21 次探索均满足预测预算，1 次实测超时。D 在慢速期触发 26 次饥饿保护，长请求 TTFT 最坏达 4.60 秒。C 组一条非竞争调度事件损坏，保留原始证据。
+
+三个问题完成修复，提前交付仍将部分等待移到后一间隔，分片变小会增加轮转次数。同期固定 RR 512 原始 Overlap 继续作为基线。代码与结果审核记录分别保存在主工作树 `.local/codex-review/p3_5-3060-20261221/` 与同名 `-final/` 目录。
+
 ## 2026-12-21 · P3.4 Adaptive Round Robin 与 Decode 优先交付
 
 本轮检验两个独立机制：在线预测轮转墙钟的 Adaptive Round Robin（ARR）分片，以及
